@@ -17,21 +17,58 @@ jobs:
         run: |
           mkdir -p app/src/main/res/drawable
           python3 -c "
-          from PIL import Image, ImageDraw
-          size = 512
-          img = Image.new('RGBA', (size, size), (7, 7, 9, 255))
-          draw = ImageDraw.Draw(img)
+          import struct, zlib
+
+          w, h = 512, 512
           bronze = (229, 154, 36, 255)
-          # Left note head
-          draw.ellipse([125, 300, 215, 375], fill=bronze)
-          # Right note head
-          draw.ellipse([285, 270, 375, 345], fill=bronze)
-          # Stems
-          draw.rectangle([195, 140, 215, 335], fill=bronze)
-          draw.rectangle([355, 110, 375, 305], fill=bronze)
-          # Top beam
-          draw.polygon([(195, 140), (375, 110), (375, 155), (195, 185)], fill=bronze)
-          img.save('app/src/main/res/drawable/qsy_app_icon.png', 'PNG')
+          bg = (7, 7, 9, 255)
+
+          def in_ellipse(x, y, cx, cy, rx, ry):
+              return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0
+
+          def in_rect(x, y, x1, y1, x2, y2):
+              return x1 <= x <= x2 and y1 <= y <= y2
+
+          def in_beam(x, y):
+              if 195 <= x <= 375:
+                  t = (x - 195) / (375 - 195)
+                  y_top = 140 + t * (110 - 140)
+                  return y_top <= y <= y_top + 45
+              return False
+
+          rows = []
+          for y in range(h):
+              row = bytearray()
+              row.append(0)
+              for x in range(w):
+                  is_note = (
+                      in_ellipse(x, y, 170, 337.5, 45, 37.5) or
+                      in_ellipse(x, y, 330, 307.5, 45, 37.5) or
+                      in_rect(x, y, 195, 140, 215, 335) or
+                      in_rect(x, y, 355, 110, 375, 305) or
+                      in_beam(x, y)
+                  )
+                  r, g, b, a = bronze if is_note else bg
+                  row.extend((r, g, b, a))
+              rows.append(bytes(row))
+
+          raw_data = b''.join(rows)
+          compressed = zlib.compress(raw_data, level=9)
+
+          def png_chunk(chunk_type, data):
+              chunk = chunk_type + data
+              return struct.pack('!I', len(data)) + chunk + struct.pack('!I', zlib.crc32(chunk) & 0xffffffff)
+
+          ihdr = struct.pack('!IIBBBBB', w, h, 8, 6, 0, 0, 0)
+          png = (
+              b'\x89PNG\r\n\x1a\n'
+              + png_chunk(b'IHDR', ihdr)
+              + png_chunk(b'IDAT', compressed)
+              + png_chunk(b'IEND', b'')
+          )
+
+          with open('app/src/main/res/drawable/qsy_app_icon.png', 'wb') as f:
+              f.write(png)
           "
 
       - name: Set up JDK 17
