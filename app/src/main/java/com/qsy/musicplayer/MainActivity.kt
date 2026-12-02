@@ -1,9 +1,11 @@
 package com.qsy.musicplayer
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -11,7 +13,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.drawable.GradientDrawable
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -22,6 +23,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -32,68 +34,91 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import java.io.File
 import java.net.URLDecoder
 import java.util.Locale
-import kotlin.random.Random
 
-enum class MediaTab {
-    AUDIO, VIDEO_SOUND, FOLDERS, FAVORITES
-}
-
-data class MediaItemTrack(
-    val id: String,
-    val title: String,
-    val subtitle: String,
+data class MediaItem(
+    val id: Long,
+    val uriString: String,
+    val rawTitle: String,
+    val cleanTitle: String,
+    val artist: String,
     val folderName: String,
-    val uri: Uri,
+    val durationMs: Long,
+    val dateAddedSec: Long,
     val isVideo: Boolean
 )
 
-class MainActivity : AppCompatActivity(), PlaybackService.Listener {
+data class FolderGroup(
+    val name: String,
+    val items: List<MediaItem>
+)
 
-    private companion object {
-        const val PREFS_NAME = "qsy_music_prefs"
-        const val KEY_FAVORITES = "favorites_ids"
-        const val KEY_IS_LIGHT = "is_light_theme"
-        const val KEY_SPEED = "playback_speed"
-        const val KEY_DEPTH = "sound_depth"
-        const val KEY_EQ_INDEX = "eq_preset_index"
-        const val KEY_SHUFFLE = "is_shuffle"
-        const val KEY_REPEAT = "is_repeat"
-        const val KEY_LAST_TRACK_ID = "last_track_id"
-        const val KEY_LAST_POS_MS = "last_pos_ms"
-    }
+enum class TabMode {
+    AUDIO, VIDEOS, FOLDERS, PLAYLISTS, FAVORITES
+}
 
-    private lateinit var rootLayout: LinearLayout
-    private lateinit var listContainer: LinearLayout
-    private lateinit var playerPanel: LinearLayout
+enum class RepeatMode {
+    NONE, ALL, ONE
+}
+
+class MainActivity : AppCompatActivity() {
+
+    private val prefs by lazy { getSharedPreferences("qsy_music_prefs", Context.MODE_PRIVATE) }
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var playbackService: PlaybackService? = null
+    private var isBound = false
+
+    private var allAudio: List<MediaItem> = emptyList()
+    private var allVideos: List<MediaItem> = emptyList()
+    private var displayedItems: List<MediaItem> = emptyList()
+    private var displayedFolders: List<FolderGroup> = emptyList()
+    private var playlistNamesDisplay: List<String> = emptyList()
+
+    private var currentTab: TabMode = TabMode.AUDIO
+    private var selectedFolder: FolderGroup? = null
+    private var selectedCustomPlaylist: String? = null
+    private var activeQueue: List<MediaItem> = emptyList()
+    private var currentIndex: Int = -1
+    private var currentPlayingItem: MediaItem? = null
+
+    private var isShuffle: Boolean = false
+    private var repeatMode: RepeatMode = RepeatMode.NONE
+    private var isDarkTheme: Boolean = true
+    private var isSoundPanelOpen: Boolean = false
+    private var isUserSeeking: Boolean = false
+
+    private lateinit var rootLayout: ViewGroup
     private lateinit var tvAppTitle: TextView
-    private lateinit var tvCount: TextView
-    private lateinit var tvCurrentTrack: TextView
-    private lateinit var tvStatus: TextView
-    private lateinit var tvElapsed: TextView
-    private lateinit var tvDuration: TextView
-    private lateinit var tvSpeedLabel: TextView
-    private lateinit var tvDepthLabel: TextView
-    private lateinit var ivCover: ImageView
-
     private lateinit var btnThemeToggle: Button
+    private lateinit var tvCount: TextView
+
     private lateinit var btnTabAudio: Button
     private lateinit var btnTabVideos: Button
     private lateinit var btnTabFolders: Button
+    private lateinit var btnTabPlaylists: Button
     private lateinit var btnTabFav: Button
-    private lateinit var btnShuffleAll: Button
-    private lateinit var btnFavCurrent: Button
-    private lateinit var btnEqPreset: Button
 
-    private lateinit var seekBar: SeekBar
-    private lateinit var seekSpeed: SeekBar
-    private lateinit var seekDepth: SeekBar
     private lateinit var etSearch: EditText
+    private lateinit var btnShuffleAll: Button
+    private lateinit var listTracks: ListView
+
+    private lateinit var playerPanel: LinearLayout
+    private lateinit var ivCover: ImageView
+    private lateinit var tvCurrentTrack: TextView
+    private lateinit var tvStatus: TextView
+    private lateinit var btnToggleSoundPanel: Button
+    private lateinit var btnFavCurrent: Button
+
+    private lateinit var tvElapsed: TextView
+    private lateinit var seekBar: SeekBar
+    private lateinit var tvDuration: TextView
 
     private lateinit var btnShuffle: Button
     private lateinit var btnRewind10: Button
@@ -102,190 +127,102 @@ class MainActivity : AppCompatActivity(), PlaybackService.Listener {
     private lateinit var btnNext: Button
     private lateinit var btnForward10: Button
     private lateinit var btnRepeat: Button
-    private lateinit var listTracks: ListView
 
-    private val audioItems = mutableListOf<MediaItemTrack>()
-    private val videoItems = mutableListOf<MediaItemTrack>()
-    private val favoriteIds = mutableSetOf<String>()
-    private val visibleItems = mutableListOf<MediaItemTrack>()
-    private lateinit var adapter: ArrayAdapter<String>
+    private lateinit var soundStudioPanel: LinearLayout
+    private lateinit var tvSpeedLabel: TextView
+    private lateinit var seekSpeed: SeekBar
+    private lateinit var btnEqPreset: Button
+    private lateinit var tvDepthLabel: TextView
+    private lateinit var seekDepth: SeekBar
 
-    private var activeTab = MediaTab.AUDIO
-    private var selectedFolderFilter: String? = null
-    private var currentPlayingTrack: MediaItemTrack? = null
-    private var currentIndex = -1
-
-    private var isLightTheme = false
-    private var currentSpeed = 1.0f
-    private var currentDepthProgress = 0
-    private var isShuffle = false
-    private var isRepeat = false
-    private var isSeeking = false
-
-    private var lastSavedTrackId: String? = null
-    private var lastSavedPosMs: Int = 0
-    private var pendingRestoreTrack: MediaItemTrack? = null
-    private var pendingRestorePosMs: Int = 0
-
-    private var playbackService: PlaybackService? = null
-    private var isBound = false
+    private val mediaControlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                PlaybackService.ACTION_NEXT -> playNext()
+                PlaybackService.ACTION_PREV -> playPrevious()
+            }
+        }
+    }
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as? PlaybackService.LocalBinder ?: return
-            val svc = binder.getService()
-            playbackService = svc
+            playbackService = binder.getService()
             isBound = true
-            svc.setListener(this@MainActivity)
-
-            svc.setPlaybackSpeed(currentSpeed)
-            svc.setSoundDepth(currentDepthProgress)
-            svc.setLoopingTrack(isRepeat)
-
-            val savedEq = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt(KEY_EQ_INDEX, 0)
-            if (savedEq > 0) {
-                svc.applySavedEqPreset(savedEq)
-                btnEqPreset.text = "EQ: ${svc.eqPresetName}"
+            playbackService?.onStateChanged = {
+                runOnUiThread { refreshPlaybackUi() }
             }
-
-            svc.currentTrack?.let { active ->
-                currentPlayingTrack = active
-                currentIndex = visibleItems.indexOfFirst { it.id == active.id }
-                tvCurrentTrack.text = active.title
-                tvStatus.text = if (svc.isPlaying()) {
-                    "قيد التشغيل"
-                } else {
-                    "متوقف مؤقتاً"
-                }
-                btnPlayPause.text = if (svc.isPlaying()) "إيقاف" else "تشغيل"
-                btnFavCurrent.text = if (favoriteIds.contains(active.id)) "♥" else "♡"
-                updateCoverView(active, svc.currentCover)
-                adapter.notifyDataSetChanged()
+            playbackService?.onTrackEnded = {
+                runOnUiThread { handleTrackEnded() }
             }
+            restoreSavedAudioSettings()
+            refreshPlaybackUi()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            playbackService?.setListener(null)
             playbackService = null
             isBound = false
-        }
-    }
-
-    private val handler = Handler(Looper.getMainLooper())
-    private val progressRunnable = object : Runnable {
-        override fun run() {
-            val svc = playbackService
-            if (svc != null && svc.currentTrack != null && !isSeeking) {
-                val dur = svc.durationMs().coerceAtLeast(1)
-                val pos = svc.currentPositionMs().coerceIn(0, dur)
-                seekBar.max = dur
-                seekBar.progress = pos
-                tvElapsed.text = formatMillis(pos)
-                tvDuration.text = formatMillis(dur)
-
-                if (svc.isPlaying()) {
-                    lastSavedTrackId = svc.currentTrack?.id
-                    lastSavedPosMs = pos
-                }
-            }
-            handler.postDelayed(this, 500)
         }
     }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
-        loadAllMedia()
+        loadLibrary()
+        refreshCurrentView()
+    }
+
+    private val progressTicker = object : Runnable {
+        override fun run() {
+            updateProgressUi()
+            handler.postDelayed(this, 500)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        loadPreferences()
+        isDarkTheme = prefs.getBoolean("dark_theme", true)
+        isShuffle = prefs.getBoolean("shuffle", false)
+        repeatMode = RepeatMode.entries.getOrElse(prefs.getInt("repeat_mode", 0)) { RepeatMode.NONE }
+
         bindViews()
-        setupAdapter()
-        applyThemeColors()
-        setupControls()
-        checkAndRequestMediaPermissions()
-        bindPlaybackService()
-        handler.post(progressRunnable)
-    }
+        setupListeners()
+        applyTheme()
+        registerMediaReceiver()
+        bindAndStartService()
 
-    private fun loadPreferences() {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        isLightTheme = prefs.getBoolean(KEY_IS_LIGHT, false)
-        currentSpeed = prefs.getFloat(KEY_SPEED, 1.0f).coerceIn(0.5f, 2.0f)
-        currentDepthProgress = prefs.getInt(KEY_DEPTH, 0).coerceIn(0, 1000)
-        isShuffle = prefs.getBoolean(KEY_SHUFFLE, false)
-        isRepeat = prefs.getBoolean(KEY_REPEAT, false)
-        lastSavedTrackId = prefs.getString(KEY_LAST_TRACK_ID, null)
-        lastSavedPosMs = prefs.getInt(KEY_LAST_POS_MS, 0).coerceAtLeast(0)
-
-        favoriteIds.clear()
-        prefs.getStringSet(KEY_FAVORITES, emptySet())?.let {
-            favoriteIds.addAll(it)
-        }
-    }
-
-    private fun savePreferences() {
-        try {
-            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val activeId = currentPlayingTrack?.id ?: lastSavedTrackId
-            val activePos = playbackService?.currentPositionMs() ?: lastSavedPosMs
-
-            prefs.edit()
-                .putStringSet(KEY_FAVORITES, favoriteIds.toSet())
-                .putBoolean(KEY_IS_LIGHT, isLightTheme)
-                .putFloat(KEY_SPEED, currentSpeed)
-                .putInt(KEY_DEPTH, currentDepthProgress)
-                .putInt(KEY_EQ_INDEX, playbackService?.eqPresetIndex ?: 0)
-                .putBoolean(KEY_SHUFFLE, isShuffle)
-                .putBoolean(KEY_REPEAT, isRepeat)
-                .putString(KEY_LAST_TRACK_ID, activeId)
-                .putInt(KEY_LAST_POS_MS, activePos.coerceAtLeast(0))
-                .apply()
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun bindPlaybackService() {
-        try {
-            val intent = Intent(this, PlaybackService::class.java)
-            startService(intent)
-            bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
-        } catch (_: Exception) {
-        }
+        checkPermissionsAndLoad()
+        handler.post(progressTicker)
     }
 
     private fun bindViews() {
         rootLayout = findViewById(R.id.rootLayout)
-        listContainer = findViewById(R.id.listContainer)
-        playerPanel = findViewById(R.id.playerPanel)
         tvAppTitle = findViewById(R.id.tvAppTitle)
-        tvCount = findViewById(R.id.tvCount)
-        tvCurrentTrack = findViewById(R.id.tvCurrentTrack)
-        tvStatus = findViewById(R.id.tvStatus)
-        tvElapsed = findViewById(R.id.tvElapsed)
-        tvDuration = findViewById(R.id.tvDuration)
-        tvSpeedLabel = findViewById(R.id.tvSpeedLabel)
-        tvDepthLabel = findViewById(R.id.tvDepthLabel)
-        ivCover = findViewById(R.id.ivCover)
-
         btnThemeToggle = findViewById(R.id.btnThemeToggle)
+        tvCount = findViewById(R.id.tvCount)
+
         btnTabAudio = findViewById(R.id.btnTabAudio)
         btnTabVideos = findViewById(R.id.btnTabVideos)
         btnTabFolders = findViewById(R.id.btnTabFolders)
+        btnTabPlaylists = findViewById(R.id.btnTabPlaylists)
         btnTabFav = findViewById(R.id.btnTabFav)
-        btnShuffleAll = findViewById(R.id.btnShuffleAll)
-        btnFavCurrent = findViewById(R.id.btnFavCurrent)
-        btnEqPreset = findViewById(R.id.btnEqPreset)
 
-        seekBar = findViewById(R.id.seekBar)
-        seekSpeed = findViewById(R.id.seekSpeed)
-        seekDepth = findViewById(R.id.seekDepth)
         etSearch = findViewById(R.id.etSearch)
+        btnShuffleAll = findViewById(R.id.btnShuffleAll)
+        listTracks = findViewById(R.id.listTracks)
+
+        playerPanel = findViewById(R.id.playerPanel)
+        ivCover = findViewById(R.id.ivCover)
+        tvCurrentTrack = findViewById(R.id.tvCurrentTrack)
+        tvStatus = findViewById(R.id.tvStatus)
+        btnToggleSoundPanel = findViewById(R.id.btnToggleSoundPanel)
+        btnFavCurrent = findViewById(R.id.btnFavCurrent)
+
+        tvElapsed = findViewById(R.id.tvElapsed)
+        seekBar = findViewById(R.id.seekBar)
+        tvDuration = findViewById(R.id.tvDuration)
 
         btnShuffle = findViewById(R.id.btnShuffle)
         btnRewind10 = findViewById(R.id.btnRewind10)
@@ -294,792 +231,1036 @@ class MainActivity : AppCompatActivity(), PlaybackService.Listener {
         btnNext = findViewById(R.id.btnNext)
         btnForward10 = findViewById(R.id.btnForward10)
         btnRepeat = findViewById(R.id.btnRepeat)
-        listTracks = findViewById(R.id.listTracks)
 
-        val speedProgress = ((currentSpeed - 0.5f) / 0.1f).toInt().coerceIn(0, 15)
-        seekSpeed.progress = speedProgress
-        tvSpeedLabel.text = String.format(Locale.US, "السرعة: %.1fx", currentSpeed)
-
-        seekDepth.progress = currentDepthProgress
-        tvDepthLabel.text = "العمق: ${(currentDepthProgress * 100) / 1000}%"
-
-        btnShuffle.setTextColor(if (isShuffle) 0xFFE59A24.toInt() else 0xFFD4D4DF.toInt())
-        btnRepeat.setTextColor(if (isRepeat) 0xFFE59A24.toInt() else 0xFFD4D4DF.toInt())
-        ivCover.setImageBitmap(createDefaultCoverBitmap())
+        soundStudioPanel = findViewById(R.id.soundStudioPanel)
+        tvSpeedLabel = findViewById(R.id.tvSpeedLabel)
+        seekSpeed = findViewById(R.id.seekSpeed)
+        btnEqPreset = findViewById(R.id.btnEqPreset)
+        tvDepthLabel = findViewById(R.id.tvDepthLabel)
+        seekDepth = findViewById(R.id.seekDepth)
     }
 
-    private fun createDefaultCoverBitmap(): Bitmap {
-        val size = 128
+    private fun setupListeners() {
+        btnThemeToggle.setOnClickListener {
+            isDarkTheme = !isDarkTheme
+            prefs.edit().putBoolean("dark_theme", isDarkTheme).apply()
+            applyTheme()
+            refreshCurrentView()
+        }
+
+        btnTabAudio.setOnClickListener { switchTab(TabMode.AUDIO) }
+        btnTabVideos.setOnClickListener { switchTab(TabMode.VIDEOS) }
+        btnTabFolders.setOnClickListener { switchTab(TabMode.FOLDERS) }
+        btnTabPlaylists.setOnClickListener { switchTab(TabMode.PLAYLISTS) }
+        btnTabFav.setOnClickListener { switchTab(TabMode.FAVORITES) }
+
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                refreshCurrentView()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        btnShuffleAll.setOnClickListener {
+            val pool = when (currentTab) {
+                TabMode.VIDEOS -> allVideos
+                TabMode.FOLDERS -> selectedFolder?.items ?: allAudio
+                TabMode.PLAYLISTS -> getCurrentPlaylistItems() ?: allAudio
+                TabMode.FAVORITES -> (allAudio + allVideos).filter { isFavorite(it.uriString) }
+                TabMode.AUDIO -> allAudio
+            }
+            if (pool.isEmpty()) {
+                Toast.makeText(this, "لا توجد مقاطع متاحة للخلط", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            isShuffle = true
+            prefs.edit().putBoolean("shuffle", true).apply()
+            activeQueue = pool.shuffled()
+            playAtIndex(0)
+            updateModeButtonsUi()
+        }
+
+        listTracks.setOnItemClickListener { _, _, position, _ ->
+            handleItemClick(position)
+        }
+
+        listTracks.setOnItemLongClickListener { _, _, position, _ ->
+            handleItemLongClick(position)
+            true
+        }
+
+        btnToggleSoundPanel.setOnClickListener {
+            isSoundPanelOpen = !isSoundPanelOpen
+            soundStudioPanel.visibility = if (isSoundPanelOpen) View.VISIBLE else View.GONE
+        }
+
+        btnFavCurrent.setOnClickListener {
+            val item = currentPlayingItem ?: return@setOnClickListener
+            toggleFavorite(item.uriString)
+            updateFavButtonUi()
+            if (currentTab == TabMode.FAVORITES || currentTab == TabMode.PLAYLISTS) {
+                refreshCurrentView()
+            }
+        }
+
+        btnPlayPause.setOnClickListener {
+            val svc = playbackService ?: return@setOnClickListener
+            if (svc.isPlaying()) {
+                svc.pausePlayback()
+            } else {
+                if (currentPlayingItem != null) {
+                    svc.resumePlayback()
+                } else if (displayedItems.isNotEmpty()) {
+                    activeQueue = displayedItems
+                    playAtIndex(0)
+                } else if (allAudio.isNotEmpty()) {
+                    activeQueue = allAudio
+                    playAtIndex(0)
+                }
+            }
+            refreshPlaybackUi()
+        }
+
+        btnNext.setOnClickListener { playNext() }
+        btnPrev.setOnClickListener { playPrevious() }
+
+        btnRewind10.setOnClickListener {
+            val svc = playbackService ?: return@setOnClickListener
+            svc.seekTo((svc.getCurrentPosition() - 10_000).coerceAtLeast(0))
+            updateProgressUi()
+        }
+
+        btnForward10.setOnClickListener {
+            val svc = playbackService ?: return@setOnClickListener
+            val dur = svc.getDuration()
+            val target = if (dur > 0) (svc.getCurrentPosition() + 10_000).coerceAtMost(dur)
+            else svc.getCurrentPosition() + 10_000
+            svc.seekTo(target)
+            updateProgressUi()
+        }
+
+        btnShuffle.setOnClickListener {
+            isShuffle = !isShuffle
+            prefs.edit().putBoolean("shuffle", isShuffle).apply()
+            updateModeButtonsUi()
+            Toast.makeText(
+                this,
+                if (isShuffle) "التشغيل العشوائي: مفعّل" else "التشغيل العشوائي: متوقف",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        btnRepeat.setOnClickListener {
+            repeatMode = when (repeatMode) {
+                RepeatMode.NONE -> RepeatMode.ALL
+                RepeatMode.ALL -> RepeatMode.ONE
+                RepeatMode.ONE -> RepeatMode.NONE
+            }
+            prefs.edit().putInt("repeat_mode", repeatMode.ordinal).apply()
+            updateModeButtonsUi()
+            val msg = when (repeatMode) {
+                RepeatMode.NONE -> "التكرار: متوقف"
+                RepeatMode.ALL -> "التكرار: الكل"
+                RepeatMode.ONE -> "التكرار: مقطع واحد"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    tvElapsed.text = formatTime(progress.toLong())
+                }
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {
+                isUserSeeking = true
+            }
+
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                isUserSeeking = false
+                sb?.progress?.let { playbackService?.seekTo(it) }
+            }
+        })
+
+        // Progress 0..15 -> 0.5x .. 2.0x (step 0.1x, 5 = 1.0x)
+        seekSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                val spd = 0.5f + (progress * 0.1f)
+                tvSpeedLabel.text = String.format(Locale.US, "السرعة: %.1fx", spd)
+                if (fromUser) {
+                    prefs.edit().putFloat("playback_speed", spd).apply()
+                    playbackService?.setPlaybackSpeed(spd)
+                }
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        btnEqPreset.setOnClickListener {
+            val nextPreset = prefs.getInt("eq_preset", 0) + 1
+            prefs.edit().putInt("eq_preset", nextPreset).apply()
+            playbackService?.setEqPreset(nextPreset)
+            val eqName = playbackService?.getEqPresetName() ?: "عادي"
+            btnEqPreset.text = "EQ: $eqName"
+        }
+
+        seekDepth.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                val pct = (progress * 100) / 1000
+                tvDepthLabel.text = "العمق: $pct%"
+                if (fromUser) {
+                    prefs.edit().putInt("sound_depth", progress).apply()
+                    playbackService?.setDepth(progress)
+                }
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+    }
+
+    private fun switchTab(tab: TabMode) {
+        currentTab = tab
+        if (tab != TabMode.FOLDERS) selectedFolder = null
+        if (tab != TabMode.PLAYLISTS) selectedCustomPlaylist = null
+        updateTabButtonsUi()
+        refreshCurrentView()
+    }
+
+    private fun updateTabButtonsUi() {
+        val tabs = listOf(
+            TabMode.AUDIO to btnTabAudio,
+            TabMode.VIDEOS to btnTabVideos,
+            TabMode.FOLDERS to btnTabFolders,
+            TabMode.PLAYLISTS to btnTabPlaylists,
+            TabMode.FAVORITES to btnTabFav
+        )
+        for ((mode, btn) in tabs) {
+            if (mode == currentTab) {
+                btn.setBackgroundResource(R.drawable.bg_pill_bronze)
+                btn.setTextColor(Color.parseColor("#070709"))
+                btn.setTypeface(btn.typeface, android.graphics.Typeface.BOLD)
+            } else {
+                btn.setBackgroundResource(R.drawable.bg_pill_dark)
+                btn.setTextColor(if (isDarkTheme) Color.parseColor("#E2E2EC") else Color.parseColor("#1D1D24"))
+                btn.setTypeface(btn.typeface, android.graphics.Typeface.NORMAL)
+            }
+        }
+    }
+
+    private fun applyTheme() {
+        if (isDarkTheme) {
+            rootLayout.setBackgroundColor(Color.parseColor("#070709"))
+            tvAppTitle.setTextColor(Color.WHITE)
+            btnThemeToggle.text = "☾ داكن"
+            etSearch.setTextColor(Color.WHITE)
+            etSearch.setHintTextColor(Color.parseColor("#7A7A88"))
+            tvCurrentTrack.setTextColor(Color.WHITE)
+            tvStatus.setTextColor(Color.parseColor("#9A9AA6"))
+            tvElapsed.setTextColor(Color.parseColor("#B8B8C4"))
+            tvDuration.setTextColor(Color.parseColor("#B8B8C4"))
+        } else {
+            rootLayout.setBackgroundColor(Color.parseColor("#F4F4F8"))
+            tvAppTitle.setTextColor(Color.parseColor("#111116"))
+            btnThemeToggle.text = "☀ فاتح"
+            etSearch.setTextColor(Color.parseColor("#111116"))
+            etSearch.setHintTextColor(Color.parseColor("#666675"))
+            tvCurrentTrack.setTextColor(Color.parseColor("#111116"))
+            tvStatus.setTextColor(Color.parseColor("#555564"))
+            tvElapsed.setTextColor(Color.parseColor("#444452"))
+            tvDuration.setTextColor(Color.parseColor("#444452"))
+        }
+        updateTabButtonsUi()
+        updateModeButtonsUi()
+    }
+
+    private fun updateModeButtonsUi() {
+        btnShuffle.setTextColor(
+            if (isShuffle) Color.parseColor("#E59A24")
+            else if (isDarkTheme) Color.parseColor("#D4D4DF") else Color.parseColor("#555564")
+        )
+        btnRepeat.text = when (repeatMode) {
+            RepeatMode.ONE -> "↻1"
+            else -> "↻"
+        }
+        btnRepeat.setTextColor(
+            if (repeatMode != RepeatMode.NONE) Color.parseColor("#E59A24")
+            else if (isDarkTheme) Color.parseColor("#D4D4DF") else Color.parseColor("#555564")
+        )
+    }
+
+    private fun checkPermissionsAndLoad() {
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_AUDIO)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                needed.add(Manifest.permission.READ_MEDIA_AUDIO)
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                needed.add(Manifest.permission.READ_MEDIA_VIDEO)
+            }
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                needed.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                needed.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+        }
+
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
+        } else {
+            loadLibrary()
+            refreshCurrentView()
+        }
+    }
+
+    private fun loadLibrary() {
+        allAudio = queryMedia(isVideo = false)
+        allVideos = queryMedia(isVideo = true)
+    }
+
+    private fun queryMedia(isVideo: Boolean): List<MediaItem> {
+        val result = mutableListOf<MediaItem>()
+        val collection = if (isVideo) {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        } else {
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        }
+
+        val projection = mutableListOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.DURATION,
+            MediaStore.MediaColumns.DATE_ADDED
+        )
+        if (!isVideo) {
+            projection.add(MediaStore.Audio.AudioColumns.TITLE)
+            projection.add(MediaStore.Audio.AudioColumns.ARTIST)
+        } else {
+            projection.add(MediaStore.Video.VideoColumns.ARTIST)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projection.add(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+        } else {
+            @Suppress("DEPRECATION")
+            projection.add(MediaStore.MediaColumns.DATA)
+        }
+
+        try {
+            contentResolver.query(
+                collection,
+                projection.toTypedArray(),
+                null,
+                null,
+                "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val titleCol = if (!isVideo) cursor.getColumnIndex(MediaStore.Audio.AudioColumns.TITLE) else -1
+                val artistCol = if (!isVideo) {
+                    cursor.getColumnIndex(MediaStore.Audio.AudioColumns.ARTIST)
+                } else {
+                    cursor.getColumnIndex(MediaStore.Video.VideoColumns.ARTIST)
+                }
+                val durCol = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
+                val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+                val bucketCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                } else {
+                    @Suppress("DEPRECATION")
+                    cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                }
+
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val displayName = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
+                    val rawTitle = if (titleCol >= 0) {
+                        cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: displayName
+                    } else {
+                        displayName
+                    }
+                    val artistRaw = if (artistCol >= 0) cursor.getString(artistCol) ?: "" else ""
+                    val durationMs = if (durCol >= 0) cursor.getLong(durCol) else 0L
+                    val dateSec = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
+
+                    val folder = if (bucketCol >= 0) {
+                        val rawBucket = cursor.getString(bucketCol) ?: "عام"
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            rawBucket.ifBlank { "عام" }
+                        } else {
+                            extractFolderFromPath(rawBucket)
+                        }
+                    } else {
+                        "عام"
+                    }
+
+                    val contentUri = Uri.withAppendedPath(collection, id.toString())
+                    val cleanedTitle = sanitizeMediaTitle(rawTitle.ifBlank { displayName })
+                    val cleanedArtist = sanitizeArtistName(artistRaw, isVideo)
+
+                    result.add(
+                        MediaItem(
+                            id = id,
+                            uriString = contentUri.toString(),
+                            rawTitle = rawTitle,
+                            cleanTitle = cleanedTitle,
+                            artist = cleanedArtist,
+                            folderName = folder,
+                            durationMs = durationMs,
+                            dateAddedSec = dateSec,
+                            isVideo = isVideo
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        return result
+    }
+
+    private fun extractFolderFromPath(path: String): String {
+        val parts = path.split('/').filter { it.isNotBlank() }
+        return if (parts.size >= 2) parts[parts.size - 2] else "عام"
+    }
+
+    private fun sanitizeMediaTitle(input: String): String {
+        var text = input.trim()
+        // Decode percent-encoded strings (sometimes double-encoded)
+        repeat(2) {
+            if (text.contains("%")) {
+                try {
+                    val decoded = URLDecoder.decode(text, "UTF-8")
+                    if (decoded.isNotBlank()) text = decoded
+                } catch (_: Exception) {
+                }
+            }
+        }
+        // Strip file extension if present
+        text = text.replace(Regex("\\.(mp3|m4a|wav|ogg|flac|aac|opus|mp4|mkv|webm|3gp)$", RegexOption.IGNORE_CASE), "")
+        // Replace underscores and '+' with spaces
+        text = text.replace('_', ' ').replace('+', ' ')
+        // Remove trailing incomplete percent sequences like %C
+        text = text.replace(Regex("%[0-9A-Fa-f]{0,2}$"), "")
+        text = text.replace(Regex("\\s+"), " ").trim()
+
+        // If still mostly percent-encoded hex or long random digits/IDs
+        val isMostlyEncoded = text.count { it == '%' } >= 3
+        val isOnlyDigitsOrCode = text.matches(Regex("^[0-9A-Za-z_-]{7,}$")) && !text.contains(" ")
+        if (text.isBlank() || isMostlyEncoded || isOnlyDigitsOrCode) {
+            return "مقطع صوتي"
+        }
+        return text
+    }
+
+    private fun sanitizeArtistName(raw: String, isVideo: Boolean): String {
+        var clean = raw.trim()
+        if (clean.contains("%")) {
+            try {
+                clean = URLDecoder.decode(clean, "UTF-8")
+            } catch (_: Exception) {
+            }
+        }
+        if (clean.isBlank() || clean.equals("<unknown>", ignoreCase = true) || clean == "unknown") {
+            return if (isVideo) "صوت فيديو" else "ملف صوتي"
+        }
+        return clean
+    }
+
+    private fun refreshCurrentView() {
+        val query = etSearch.text?.toString()?.trim()?.lowercase(Locale.getDefault()).orEmpty()
+
+        when (currentTab) {
+            TabMode.AUDIO -> {
+                displayedItems = filterItems(allAudio, query)
+                tvCount.text = "${displayedItems.size} مقطع"
+                showItemsList(displayedItems, showBackRow = false)
+            }
+
+            TabMode.VIDEOS -> {
+                displayedItems = filterItems(allVideos, query)
+                tvCount.text = "${displayedItems.size} فيديو"
+                showItemsList(displayedItems, showBackRow = false)
+            }
+
+            TabMode.FOLDERS -> {
+                val activeFolder = selectedFolder
+                if (activeFolder == null) {
+                    val grouped = (allAudio + allVideos)
+                        .groupBy { it.folderName }
+                        .map { (name, items) -> FolderGroup(name, items) }
+                        .sortedBy { it.name.lowercase(Locale.getDefault()) }
+
+                    displayedFolders = if (query.isEmpty()) {
+                        grouped
+                    } else {
+                        grouped.filter { it.name.lowercase(Locale.getDefault()).contains(query) }
+                    }
+                    displayedItems = emptyList()
+                    tvCount.text = "${displayedFolders.size} مجلد"
+                    showFoldersList(displayedFolders)
+                } else {
+                    displayedItems = filterItems(activeFolder.items, query)
+                    tvCount.text = "${activeFolder.name} (${displayedItems.size})"
+                    showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى المجلدات")
+                }
+            }
+
+            TabMode.PLAYLISTS -> {
+                val customName = selectedCustomPlaylist
+                if (customName == null) {
+                    val customLists = getCustomPlaylists()
+                    val baseLists = listOf(
+                        "♥ المفضلة",
+                        "🔥 الأكثر تشغيلاً",
+                        "🕒 المضافة مؤخراً",
+                        "➕ إنشاء قائمة تشغيل جديدة"
+                    )
+                    val allEntries = baseLists + customLists.map { "♫ $it" }
+                    playlistNamesDisplay = if (query.isEmpty()) {
+                        allEntries
+                    } else {
+                        allEntries.filter { it.lowercase(Locale.getDefault()).contains(query) }
+                    }
+                    displayedItems = emptyList()
+                    tvCount.text = "${customLists.size + 3} قوائم"
+                    showPlaylistsMenu(playlistNamesDisplay)
+                } else {
+                    val items = getItemsForPlaylistKey(customName)
+                    displayedItems = filterItems(items, query)
+                    tvCount.text = "$customName (${displayedItems.size})"
+                    showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى القوائم")
+                }
+            }
+
+            TabMode.FAVORITES -> {
+                val favs = (allAudio + allVideos).filter { isFavorite(it.uriString) }
+                displayedItems = filterItems(favs, query)
+                tvCount.text = "${displayedItems.size} مفضلة"
+                showItemsList(displayedItems, showBackRow = false)
+            }
+        }
+    }
+
+    private fun filterItems(source: List<MediaItem>, query: String): List<MediaItem> {
+        if (query.isEmpty()) return source
+        return source.filter {
+            it.cleanTitle.lowercase(Locale.getDefault()).contains(query) ||
+                it.artist.lowercase(Locale.getDefault()).contains(query) ||
+                it.folderName.lowercase(Locale.getDefault()).contains(query)
+        }
+    }
+
+    private data class RowEntry(
+        val primary: String,
+        val secondary: String,
+        val isBack: Boolean = false,
+        val isCreatePlaylist: Boolean = false
+    )
+
+    private fun showItemsList(
+        items: List<MediaItem>,
+        showBackRow: Boolean,
+        backLabel: String = "↩ رجوع"
+    ) {
+        val rows = mutableListOf<RowEntry>()
+        if (showBackRow) {
+            rows.add(RowEntry(backLabel, "اضغط للعودة", isBack = true))
+        }
+        for (item in items) {
+            val favMark = if (isFavorite(item.uriString)) " ♥" else ""
+            rows.add(
+                RowEntry(
+                    primary = "${item.cleanTitle}$favMark",
+                    secondary = "${item.artist} • ${item.folderName} • ${formatTime(item.durationMs)}"
+                )
+            )
+        }
+        listTracks.adapter = buildRowAdapter(rows)
+    }
+
+    private fun showFoldersList(folders: List<FolderGroup>) {
+        val rows = folders.map { folder ->
+            RowEntry(
+                primary = "📁 ${folder.name}",
+                secondary = "${folder.items.size} ملف"
+            )
+        }
+        listTracks.adapter = buildRowAdapter(rows)
+    }
+
+    private fun showPlaylistsMenu(entries: List<String>) {
+        val customLists = getCustomPlaylists()
+        val rows = entries.map { entry ->
+            when {
+                entry == "➕ إنشاء قائمة تشغيل جديدة" -> RowEntry(entry, "أنشئ قائمة خاصة بك", isCreatePlaylist = true)
+                entry == "♥ المفضلة" -> {
+                    val count = (allAudio + allVideos).count { isFavorite(it.uriString) }
+                    RowEntry(entry, "$count مقطع")
+                }
+                entry == "🔥 الأكثر تشغيلاً" -> {
+                    val count = getMostPlayedItems().size
+                    RowEntry(entry, "$count مقطع")
+                }
+                entry == "🕒 المضافة مؤخراً" -> {
+                    val count = getRecentlyAddedItems().size
+                    RowEntry(entry, "$count مقطع")
+                }
+                else -> {
+                    val name = entry.removePrefix("♫ ").trim()
+                    val count = customLists.find { it == name }?.let { getPlaylistUris(it).size } ?: 0
+                    RowEntry(entry, "$count مقطع")
+                }
+            }
+        }
+        listTracks.adapter = buildRowAdapter(rows)
+    }
+
+    private fun buildRowAdapter(rows: List<RowEntry>): ArrayAdapter<RowEntry> {
+        return object : ArrayAdapter<RowEntry>(this, android.R.layout.simple_list_item_2, rows) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = convertView ?: LayoutInflater.from(context)
+                    .inflate(android.R.layout.simple_list_item_2, parent, false)
+                val t1 = view.findViewById<TextView>(android.R.id.text1)
+                val t2 = view.findViewById<TextView>(android.R.id.text2)
+                val row = rows[position]
+
+                t1.text = row.primary
+                t2.text = row.secondary
+
+                val activeUri = currentPlayingItem?.uriString
+                val isCurrentPlayingRow = !row.isBack &&
+                    !row.isCreatePlaylist &&
+                    currentTab != TabMode.FOLDERS &&
+                    (currentTab != TabMode.PLAYLISTS || selectedCustomPlaylist != null) &&
+                    displayedItems.getOrNull(if (hasBackRow()) position - 1 else position)?.uriString == activeUri
+
+                if (isCurrentPlayingRow) {
+                    t1.setTextColor(Color.parseColor("#E59A24"))
+                    t2.setTextColor(Color.parseColor("#E59A24"))
+                } else if (isDarkTheme) {
+                    t1.setTextColor(Color.WHITE)
+                    t2.setTextColor(Color.parseColor("#9A9AA6"))
+                } else {
+                    t1.setTextColor(Color.parseColor("#111116"))
+                    t2.setTextColor(Color.parseColor("#555564"))
+                }
+                return view
+            }
+        }
+    }
+
+    private fun hasBackRow(): Boolean {
+        return (currentTab == TabMode.FOLDERS && selectedFolder != null) ||
+            (currentTab == TabMode.PLAYLISTS && selectedCustomPlaylist != null)
+    }
+
+    private fun handleItemClick(position: Int) {
+        when (currentTab) {
+            TabMode.FOLDERS -> {
+                if (selectedFolder == null) {
+                    val folder = displayedFolders.getOrNull(position) ?: return
+                    selectedFolder = folder
+                    refreshCurrentView()
+                } else {
+                    if (position == 0) {
+                        selectedFolder = null
+                        refreshCurrentView()
+                        return
+                    }
+                    val item = displayedItems.getOrNull(position - 1) ?: return
+                    startPlaybackFromList(displayedItems, item)
+                }
+            }
+
+            TabMode.PLAYLISTS -> {
+                if (selectedCustomPlaylist == null) {
+                    val entry = playlistNamesDisplay.getOrNull(position) ?: return
+                    when {
+                        entry == "➕ إنشاء قائمة تشغيل جديدة" -> showCreatePlaylistDialog()
+                        entry == "♥ المفضلة" -> {
+                            selectedCustomPlaylist = "__FAV__"
+                            refreshCurrentView()
+                        }
+                        entry == "🔥 الأكثر تشغيلاً" -> {
+                            selectedCustomPlaylist = "__TOP__"
+                            refreshCurrentView()
+                        }
+                        entry == "🕒 المضافة مؤخراً" -> {
+                            selectedCustomPlaylist = "__RECENT__"
+                            refreshCurrentView()
+                        }
+                        else -> {
+                            selectedCustomPlaylist = entry.removePrefix("♫ ").trim()
+                            refreshCurrentView()
+                        }
+                    }
+                } else {
+                    if (position == 0) {
+                        selectedCustomPlaylist = null
+                        refreshCurrentView()
+                        return
+                    }
+                    val item = displayedItems.getOrNull(position - 1) ?: return
+                    startPlaybackFromList(displayedItems, item)
+                }
+            }
+
+            TabMode.AUDIO, TabMode.VIDEOS, TabMode.FAVORITES -> {
+                val item = displayedItems.getOrNull(position) ?: return
+                startPlaybackFromList(displayedItems, item)
+            }
+        }
+    }
+
+    private fun handleItemLongClick(position: Int) {
+        val itemIndex = if (hasBackRow()) {
+            if (position == 0) return
+            position - 1
+        } else {
+            position
+        }
+        if (currentTab == TabMode.FOLDERS && selectedFolder == null) return
+        if (currentTab == TabMode.PLAYLISTS && selectedCustomPlaylist == null) return
+
+        val item = displayedItems.getOrNull(itemIndex) ?: return
+        showAddToPlaylistDialog(item)
+    }
+
+    private fun showCreatePlaylistDialog() {
+        val input = EditText(this).apply {
+            hint = "مثال: حماسيه Gym"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("إنشاء قائمة تشغيل جديدة")
+            .setView(input)
+            .setPositiveButton("حفظ") { _, _ ->
+                val name = input.text?.toString()?.trim().orEmpty()
+                if (name.isNotEmpty()) {
+                    val lists = getCustomPlaylists().toMutableList()
+                    if (!lists.contains(name)) {
+                        lists.add(name)
+                        saveCustomPlaylists(lists)
+                    }
+                    refreshCurrentView()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showAddToPlaylistDialog(item: MediaItem) {
+        val customLists = getCustomPlaylists()
+        val options = mutableListOf<String>()
+        options.add(if (isFavorite(item.uriString)) "💔 إزالة من المفضلة" else "♥ إضافة إلى المفضلة")
+        options.add("➕ قائمة جديدة...")
+        options.addAll(customLists.map { "♫ $it" })
+
+        AlertDialog.Builder(this)
+            .setTitle(item.cleanTitle)
+            .setItems(options.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> {
+                        toggleFavorite(item.uriString)
+                        updateFavButtonUi()
+                        refreshCurrentView()
+                    }
+                    1 -> showCreatePlaylistDialog()
+                    else -> {
+                        val listName = customLists.getOrNull(which - 2) ?: return@setItems
+                        addUriToPlaylist(listName, item.uriString)
+                        Toast.makeText(this, "تمت الإضافة إلى ($listName)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun startPlaybackFromList(sourceList: List<MediaItem>, clickedItem: MediaItem) {
+        if (sourceList.isEmpty()) return
+        activeQueue = if (isShuffle) {
+            val rest = sourceList.filter { it.uriString != clickedItem.uriString }.shuffled()
+            listOf(clickedItem) + rest
+        } else {
+            sourceList
+        }
+        val idx = activeQueue.indexOfFirst { it.uriString == clickedItem.uriString }.coerceAtLeast(0)
+        playAtIndex(idx)
+    }
+
+    private fun playAtIndex(index: Int) {
+        if (activeQueue.isEmpty() || index !in activeQueue.indices) return
+        currentIndex = index
+        val item = activeQueue[index]
+        currentPlayingItem = item
+        incrementPlayCount(item.uriString)
+
+        val cover = extractCoverBitmap(item.uriString) ?: generateDefaultCover(item.cleanTitle)
+        ivCover.setImageBitmap(cover)
+        tvCurrentTrack.text = item.cleanTitle
+        tvStatus.text = "${item.artist} • ${item.folderName}"
+        updateFavButtonUi()
+
+        val svc = playbackService
+        if (svc != null) {
+            svc.playUri(this, item.uriString, item.cleanTitle, item.artist, cover)
+        } else {
+            bindAndStartService()
+            handler.postDelayed({
+                playbackService?.playUri(this, item.uriString, item.cleanTitle, item.artist, cover)
+            }, 250)
+        }
+
+        refreshPlaybackUi()
+        if (listTracks.adapter is ArrayAdapter<*>) {
+            (listTracks.adapter as ArrayAdapter<*>).notifyDataSetChanged()
+        }
+    }
+
+    private fun playNext() {
+        if (activeQueue.isEmpty()) return
+        val nextIdx = if (currentIndex + 1 < activeQueue.size) {
+            currentIndex + 1
+        } else if (repeatMode == RepeatMode.ALL) {
+            0
+        } else {
+            return
+        }
+        playAtIndex(nextIdx)
+    }
+
+    private fun playPrevious() {
+        val svc = playbackService
+        if (svc != null && svc.getCurrentPosition() > 4000) {
+            svc.seekTo(0)
+            return
+        }
+        if (activeQueue.isEmpty()) return
+        val prevIdx = if (currentIndex - 1 >= 0) {
+            currentIndex - 1
+        } else if (repeatMode == RepeatMode.ALL) {
+            activeQueue.lastIndex
+        } else {
+            0
+        }
+        playAtIndex(prevIdx)
+    }
+
+    private fun handleTrackEnded() {
+        when (repeatMode) {
+            RepeatMode.ONE -> playAtIndex(currentIndex)
+            RepeatMode.ALL -> playNext()
+            RepeatMode.NONE -> {
+                if (currentIndex + 1 < activeQueue.size) {
+                    playNext()
+                } else {
+                    refreshPlaybackUi()
+                }
+            }
+        }
+    }
+
+    private fun refreshPlaybackUi() {
+        val playing = playbackService?.isPlaying() == true
+        btnPlayPause.text = if (playing) "❚❚" else "▶"
+        updateProgressUi()
+    }
+
+    private fun updateProgressUi() {
+        val svc = playbackService ?: return
+        val pos = svc.getCurrentPosition().coerceAtLeast(0)
+        val dur = svc.getDuration().coerceAtLeast(0)
+
+        if (!isUserSeeking) {
+            seekBar.max = if (dur > 0) dur else 100
+            seekBar.progress = pos.coerceAtMost(seekBar.max)
+            tvElapsed.text = formatTime(pos.toLong())
+        }
+        tvDuration.text = formatTime(dur.toLong())
+        btnPlayPause.text = if (svc.isPlaying()) "❚❚" else "▶"
+    }
+
+    private fun restoreSavedAudioSettings() {
+        val savedSpeed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.5f, 2.0f)
+        val speedProgress = ((savedSpeed - 0.5f) / 0.1f).toInt().coerceIn(0, 15)
+        seekSpeed.progress = speedProgress
+        tvSpeedLabel.text = String.format(Locale.US, "السرعة: %.1fx", savedSpeed)
+        playbackService?.setPlaybackSpeed(savedSpeed)
+
+        val savedEq = prefs.getInt("eq_preset", 0)
+        playbackService?.setEqPreset(savedEq)
+        btnEqPreset.text = "EQ: ${playbackService?.getEqPresetName() ?: "عادي"}"
+
+        val savedDepth = prefs.getInt("sound_depth", 0).coerceIn(0, 1000)
+        seekDepth.progress = savedDepth
+        tvDepthLabel.text = "العمق: ${(savedDepth * 100) / 1000}%"
+        playbackService?.setDepth(savedDepth)
+    }
+
+    private fun extractCoverBitmap(uriString: String): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(this, Uri.parse(uriString))
+            val bytes = retriever.embeddedPicture ?: return null
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun generateDefaultCover(label: String): Bitmap {
+        val size = 160
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isLightTheme) Color.parseColor("#EFECE6") else Color.parseColor("#181820")
-        }
-        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), bgPaint)
+        canvas.drawColor(Color.parseColor("#16161E"))
 
-        val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#E59A24")
             style = Paint.Style.STROKE
             strokeWidth = 6f
         }
-        canvas.drawCircle(size / 2f, size / 2f, 38f, circlePaint)
+        canvas.drawCircle(size / 2f, size / 2f, size * 0.36f, ringPaint)
 
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#E59A24")
-            textSize = 26f
+            textSize = 44f
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
         }
-        canvas.drawText("QSY", size / 2f, size / 2f + 9f, textPaint)
+        val ch = label.firstOrNull()?.toString() ?: "♪"
+        canvas.drawText(ch, size / 2f, (size / 2f) + 15f, textPaint)
         return bmp
     }
 
-    private fun extractCoverBitmap(track: MediaItemTrack): Bitmap? {
-        return try {
-            val retriever = MediaMetadataRetriever()
-            retriever.setDataSource(applicationContext, track.uri)
-            val embedded = retriever.embeddedPicture
-            retriever.release()
-            if (embedded != null && embedded.isNotEmpty()) {
-                val opts = BitmapFactory.Options().apply {
-                    inSampleSize = 2
-                }
-                BitmapFactory.decodeByteArray(embedded, 0, embedded.size, opts)
-            } else {
-                null
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun updateCoverView(track: MediaItemTrack?, preloaded: Bitmap? = null) {
-        if (track == null) {
-            ivCover.setImageBitmap(createDefaultCoverBitmap())
-            return
-        }
-        val bmp = preloaded ?: extractCoverBitmap(track)
-        ivCover.setImageBitmap(bmp ?: createDefaultCoverBitmap())
-    }
-
-    private fun makeCardDrawable(fillColor: Int, strokeColor: Int): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 28f
-            setColor(fillColor)
-            setStroke(2, strokeColor)
-        }
-    }
-
-    private fun makePillDrawable(fillColor: Int, strokeColor: Int? = null): GradientDrawable {
-        return GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 999f
-            setColor(fillColor)
-            if (strokeColor != null) {
-                setStroke(2, strokeColor)
-            }
-        }
-    }
-
-    private fun applyThemeColors() {
-        if (isLightTheme) {
-            rootLayout.setBackgroundColor(0xFFF6F5F2.toInt())
-            val cardBg = makeCardDrawable(0xFFFFFFFF.toInt(), 0xFFE2DFD7.toInt())
-            listContainer.background = cardBg
-            playerPanel.background = cardBg
-            etSearch.background = makeCardDrawable(0xFFF0EDE6.toInt(), 0xFFD9D4C7.toInt())
-
-            tvAppTitle.setTextColor(0xFF141418.toInt())
-            tvCurrentTrack.setTextColor(0xFF141418.toInt())
-            tvStatus.setTextColor(0xFF5D5D6A.toInt())
-            tvElapsed.setTextColor(0xFF4A4A55.toInt())
-            tvDuration.setTextColor(0xFF4A4A55.toInt())
-            etSearch.setTextColor(0xFF141418.toInt())
-            etSearch.setHintTextColor(0xFF848492.toInt())
-            btnThemeToggle.text = "فاتح"
-
-            val lightPill = makePillDrawable(0xFFECE9E2.toInt(), 0xFFD5D0C5.toInt())
-            btnThemeToggle.background = lightPill
-            tvCount.background = lightPill
-            btnShuffleAll.background = lightPill
-            btnFavCurrent.background = lightPill
-            btnEqPreset.background = lightPill
-            listOf(btnShuffle, btnRewind10, btnPrev, btnNext, btnForward10, btnRepeat).forEach {
-                it.background = lightPill
-                it.setTextColor(0xFF1A1A22.toInt())
-            }
-        } else {
-            rootLayout.setBackgroundColor(0xFF070709.toInt())
-            val darkCard = makeCardDrawable(0xFF111117.toInt(), 0xFF22222E.toInt())
-            listContainer.background = darkCard
-            playerPanel.background = darkCard
-            etSearch.background = makeCardDrawable(0xFF14141C.toInt(), 0xFF262634.toInt())
-
-            tvAppTitle.setTextColor(0xFFFFFFFF.toInt())
-            tvCurrentTrack.setTextColor(0xFFFFFFFF.toInt())
-            tvStatus.setTextColor(0xFF9A9AA6.toInt())
-            tvElapsed.setTextColor(0xFFB8B8C4.toInt())
-            tvDuration.setTextColor(0xFFB8B8C4.toInt())
-            etSearch.setTextColor(0xFFFFFFFF.toInt())
-            etSearch.setHintTextColor(0xFF7A7A88.toInt())
-            btnThemeToggle.text = "داكن"
-
-            val darkPill = makePillDrawable(0xFF1B1B24.toInt(), 0xFF2C2C3A.toInt())
-            btnThemeToggle.background = darkPill
-            tvCount.background = darkPill
-            btnShuffleAll.background = darkPill
-            btnFavCurrent.background = darkPill
-            btnEqPreset.background = darkPill
-            listOf(btnShuffle, btnRewind10, btnPrev, btnNext, btnForward10, btnRepeat).forEach {
-                it.background = darkPill
-                it.setTextColor(0xFFD4D4DF.toInt())
-            }
-        }
-
-        if (isShuffle) btnShuffle.setTextColor(0xFFE59A24.toInt())
-        if (isRepeat) btnRepeat.setTextColor(0xFFE59A24.toInt())
-        updateTabStyles()
-        updateCoverView(currentPlayingTrack, playbackService?.currentCover)
-        adapter.notifyDataSetChanged()
-    }
-
-    private fun setupAdapter() {
-        adapter = object : ArrayAdapter<String>(
-            this,
-            android.R.layout.simple_list_item_2,
-            android.R.id.text1,
-            mutableListOf()
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val view = super.getView(position, convertView, parent)
-                val titleView = view.findViewById<TextView>(android.R.id.text1)
-                val subView = view.findViewById<TextView>(android.R.id.text2)
-
-                val item = visibleItems.getOrNull(position)
-                val isCurrent = item != null && item.id == currentPlayingTrack?.id
-                val isFav = item != null && favoriteIds.contains(item.id)
-
-                val defaultTitleColor = if (isLightTheme) 0xFF141418.toInt() else 0xFFF4F4FA.toInt()
-                val defaultSubColor = if (isLightTheme) 0xFF686876.toInt() else 0xFF8E8E9C.toInt()
-
-                titleView.setTextColor(if (isCurrent) 0xFFE59A24.toInt() else defaultTitleColor)
-                titleView.textSize = 13.5f
-
-                val prefix = if (item?.isVideo == true) "صوت فيديو" else "مقطع صوتي"
-                val folderTag = item?.folderName?.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
-                val favTag = if (isFav) " ★" else ""
-                subView.text = "$prefix • ${item?.subtitle.orEmpty()}$folderTag$favTag"
-                subView.setTextColor(if (isCurrent) 0xFFD49A3A.toInt() else defaultSubColor)
-                subView.textSize = 10.5f
-                return view
-            }
-        }
-        listTracks.adapter = adapter
-    }
-
-    private fun cleanTitle(raw: String, fallbackIndex: Int): String {
-        var decoded = raw
-        repeat(2) {
-            decoded = try {
-                URLDecoder.decode(decoded, "UTF-8")
-            } catch (_: Exception) {
-                decoded
-            }
-        }
-
-        val cleaned = decoded
-            .replace(Regex("\\.(mp3|m4a|wav|ogg|flac|aac|opus|mp4|mkv|webm|3gp)$", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("\\(\\d{2,3}k\\)", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("[_-]{2,}"), " ")
-            .replace("_", " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-
-        if (cleaned.isEmpty() || cleaned.count { it.isLetterOrDigit() } == 0) {
-            return "ملف #${fallbackIndex + 1}"
-        }
-        return cleaned
-    }
-
-    private fun extractFolderName(pathOrName: String?): String {
-        if (pathOrName.isNullOrBlank()) return "عام"
-        return try {
-            val cleanPath = pathOrName.trim('/')
-            val parts = cleanPath.split('/')
-            if (parts.size >= 2) {
-                parts[parts.size - 2].ifBlank { "عام" }
-            } else {
-                File(cleanPath).parentFile?.name?.ifBlank { "عام" } ?: "عام"
-            }
-        } catch (_: Exception) {
-            "عام"
-        }
-    }
-
-    private fun formatMillis(ms: Int): String {
+    private fun formatTime(ms: Long): String {
         val totalSec = (ms / 1000).coerceAtLeast(0)
         val mins = totalSec / 60
         val secs = totalSec % 60
         return String.format(Locale.US, "%02d:%02d", mins, secs)
     }
 
-    private fun updateTabStyles() {
-        val activeBg = makePillDrawable(0xFFE59A24.toInt(), null)
-        val inactiveBg = if (isLightTheme) {
-            makePillDrawable(0xFFECE9E2.toInt(), 0xFFD5D0C5.toInt())
-        } else {
-            makePillDrawable(0xFF1B1B24.toInt(), 0xFF2C2C3A.toInt())
-        }
-        val activeText = 0xFF070709.toInt()
-        val inactiveText = if (isLightTheme) 0xFF22222A.toInt() else 0xFFE2E2EC.toInt()
+    // Favorites & Playlists helpers
+    private fun isFavorite(uri: String): Boolean {
+        val set = prefs.getStringSet("favorites_set", emptySet()).orEmpty()
+        return set.contains(uri)
+    }
 
-        val tabs = listOf(
-            btnTabAudio to MediaTab.AUDIO,
-            btnTabVideos to MediaTab.VIDEO_SOUND,
-            btnTabFolders to MediaTab.FOLDERS,
-            btnTabFav to MediaTab.FAVORITES
-        )
+    private fun toggleFavorite(uri: String) {
+        val set = prefs.getStringSet("favorites_set", emptySet()).orEmpty().toMutableSet()
+        if (set.contains(uri)) set.remove(uri) else set.add(uri)
+        prefs.edit().putStringSet("favorites_set", set).apply()
+    }
 
-        tabs.forEach { (btn, tab) ->
-            val selected = activeTab == tab
-            btn.background = if (selected) activeBg else inactiveBg
-            btn.setTextColor(if (selected) activeText else inactiveText)
+    private fun updateFavButtonUi() {
+        val item = currentPlayingItem
+        val fav = item != null && isFavorite(item.uriString)
+        btnFavCurrent.text = if (fav) "♥" else "♡"
+    }
+
+    private fun incrementPlayCount(uri: String) {
+        val current = prefs.getInt("play_count_$uri", 0)
+        prefs.edit().putInt("play_count_$uri", current + 1).apply()
+    }
+
+    private fun getMostPlayedItems(): List<MediaItem> {
+        return (allAudio + allVideos)
+            .filter { prefs.getInt("play_count_${it.uriString}", 0) > 0 }
+            .sortedByDescending { prefs.getInt("play_count_${it.uriString}", 0) }
+            .take(40)
+    }
+
+    private fun getRecentlyAddedItems(): List<MediaItem> {
+        return (allAudio + allVideos)
+            .sortedByDescending { it.dateAddedSec }
+            .take(40)
+    }
+
+    private fun getCustomPlaylists(): List<String> {
+        val raw = prefs.getString("custom_playlists_csv", "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.split("||").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    private fun saveCustomPlaylists(lists: List<String>) {
+        prefs.edit().putString("custom_playlists_csv", lists.joinToString("||")).apply()
+    }
+
+    private fun getPlaylistUris(playlistName: String): Set<String> {
+        return prefs.getStringSet("playlist_items_$playlistName", emptySet()).orEmpty()
+    }
+
+    private fun addUriToPlaylist(playlistName: String, uri: String) {
+        val set = getPlaylistUris(playlistName).toMutableSet()
+        set.add(uri)
+        prefs.edit().putStringSet("playlist_items_$playlistName", set).apply()
+    }
+
+    private fun getCurrentPlaylistItems(): List<MediaItem>? {
+        val key = selectedCustomPlaylist ?: return null
+        return getItemsForPlaylistKey(key)
+    }
+
+    private fun getItemsForPlaylistKey(key: String): List<MediaItem> {
+        return when (key) {
+            "__FAV__" -> (allAudio + allVideos).filter { isFavorite(it.uriString) }
+            "__TOP__" -> getMostPlayedItems()
+            "__RECENT__" -> getRecentlyAddedItems()
+            else -> {
+                val uris = getPlaylistUris(key)
+                (allAudio + allVideos).filter { uris.contains(it.uriString) }
+            }
         }
     }
 
-    private fun applyFilterAndTab() {
-        updateTabStyles()
-        val query = etSearch.text?.toString()?.trim()?.lowercase().orEmpty()
-        val allMedia = audioItems + videoItems
-
-        val sourceList = when (activeTab) {
-            MediaTab.AUDIO -> audioItems
-            MediaTab.VIDEO_SOUND -> videoItems
-            MediaTab.FOLDERS -> {
-                val filter = selectedFolderFilter
-                if (filter != null) {
-                    allMedia.filter { it.folderName.equals(filter, ignoreCase = true) }
-                } else {
-                    allMedia
-                }
-            }
-            MediaTab.FAVORITES -> allMedia.filter { favoriteIds.contains(it.id) }
-        }
-
-        visibleItems.clear()
-        if (query.isEmpty()) {
-            visibleItems.addAll(sourceList)
-        } else {
-            visibleItems.addAll(
-                sourceList.filter {
-                    it.title.lowercase().contains(query) ||
-                        it.subtitle.lowercase().contains(query) ||
-                        it.folderName.lowercase().contains(query)
-                }
-            )
-        }
-
-        currentIndex = visibleItems.indexOfFirst { it.id == currentPlayingTrack?.id }
-
-        val titles = visibleItems.map { it.title }
-        adapter.clear()
-        adapter.addAll(titles)
-        adapter.notifyDataSetChanged()
-
-        val label = when (activeTab) {
-            MediaTab.AUDIO -> "${visibleItems.size} مقطع"
-            MediaTab.VIDEO_SOUND -> "${visibleItems.size} فيديو"
-            MediaTab.FOLDERS -> selectedFolderFilter?.let { "$it (${visibleItems.size})" }
-                ?: "${visibleItems.size} ملف"
-            MediaTab.FAVORITES -> "${visibleItems.size} مفضل"
-        }
-        tvCount.text = label
-    }
-
-    private fun setupControls() {
-        btnThemeToggle.setOnClickListener {
-            isLightTheme = !isLightTheme
-            applyThemeColors()
-            savePreferences()
-        }
-
-        btnTabAudio.setOnClickListener {
-            selectedFolderFilter = null
-            activeTab = MediaTab.AUDIO
-            applyFilterAndTab()
-        }
-
-        btnTabVideos.setOnClickListener {
-            selectedFolderFilter = null
-            activeTab = MediaTab.VIDEO_SOUND
-            applyFilterAndTab()
-        }
-
-        btnTabFolders.setOnClickListener {
-            activeTab = MediaTab.FOLDERS
-            val folders = (audioItems + videoItems)
-                .map { it.folderName }
-                .distinct()
-                .sorted()
-            if (folders.isNotEmpty()) {
-                val currentIdx = folders.indexOfFirst { it.equals(selectedFolderFilter, ignoreCase = true) }
-                val nextFolder = if (currentIdx < 0) folders.first() else folders[(currentIdx + 1) % folders.size]
-                selectedFolderFilter = nextFolder
-                tvStatus.text = "مجلد: $nextFolder (اضغط المجلدات للتبديل)"
-            }
-            applyFilterAndTab()
-        }
-
-        btnTabFav.setOnClickListener {
-            selectedFolderFilter = null
-            activeTab = MediaTab.FAVORITES
-            applyFilterAndTab()
-        }
-
-        btnShuffleAll.setOnClickListener {
-            isShuffle = true
-            btnShuffle.setTextColor(0xFFE59A24.toInt())
-            savePreferences()
-            if (visibleItems.isNotEmpty()) {
-                playTrackAt(Random.nextInt(visibleItems.size), 0)
-            }
-        }
-
-        btnFavCurrent.setOnClickListener {
-            val item = currentPlayingTrack ?: return@setOnClickListener
-            if (favoriteIds.contains(item.id)) {
-                favoriteIds.remove(item.id)
-                btnFavCurrent.text = "♡"
-                tvStatus.text = "تمت الإزالة من المفضلة"
-            } else {
-                favoriteIds.add(item.id)
-                btnFavCurrent.text = "♥"
-                tvStatus.text = "تمت الإضافة إلى المفضلة"
-            }
-            savePreferences()
-            applyFilterAndTab()
-        }
-
-        btnShuffle.setOnClickListener {
-            isShuffle = !isShuffle
-            btnShuffle.setTextColor(if (isShuffle) 0xFFE59A24.toInt() else 0xFFD4D4DF.toInt())
-            tvStatus.text = if (isShuffle) "التشغيل العشوائي مفعّل" else "التشغيل العشوائي متوقف"
-            savePreferences()
-        }
-
-        btnRewind10.setOnClickListener {
-            playbackService?.seekBy(-10_000)
-            tvStatus.text = "رجوع 10 ثوانٍ"
-        }
-
-        btnForward10.setOnClickListener {
-            playbackService?.seekBy(10_000)
-            tvStatus.text = "تقديم 10 ثوانٍ"
-        }
-
-        btnRepeat.setOnClickListener {
-            isRepeat = !isRepeat
-            btnRepeat.setTextColor(if (isRepeat) 0xFFE59A24.toInt() else 0xFFD4D4DF.toInt())
-            playbackService?.setLoopingTrack(isRepeat)
-            tvStatus.text = if (isRepeat) "تكرار المقطع مفعّل" else "تكرار المقطع متوقف"
-            savePreferences()
-        }
-
-        btnPlayPause.setOnClickListener {
-            val svc = playbackService
-            if (svc?.currentTrack == null) {
-                val targetTrack = pendingRestoreTrack
-                if (targetTrack != null) {
-                    val idx = visibleItems.indexOfFirst { it.id == targetTrack.id }
-                    if (idx >= 0) {
-                        playTrackAt(idx, pendingRestorePosMs)
-                        pendingRestoreTrack = null
-                        pendingRestorePosMs = 0
-                        return@setOnClickListener
-                    }
-                }
-                if (visibleItems.isNotEmpty()) {
-                    playTrackAt(if (currentIndex in visibleItems.indices) currentIndex else 0, 0)
-                }
-                return@setOnClickListener
-            }
-
-            svc.togglePlayPause()
-        }
-
-        btnNext.setOnClickListener {
-            playNextTrack()
-        }
-
-        btnPrev.setOnClickListener {
-            val svc = playbackService
-            if (svc != null && svc.currentPositionMs() > 3000) {
-                svc.seekTo(0)
-                tvStatus.text = "إعادة من البداية"
-                return@setOnClickListener
-            }
-            if (visibleItems.isNotEmpty()) {
-                val prev = if (currentIndex <= 0) visibleItems.lastIndex else currentIndex - 1
-                playTrackAt(prev, 0)
-            }
-        }
-
-        btnEqPreset.setOnClickListener {
-            val svc = playbackService
-            if (svc != null) {
-                val presetName = svc.cycleEqPreset()
-                btnEqPreset.text = "EQ: $presetName"
-                tvStatus.text = "معادل الصوت: $presetName"
-                savePreferences()
-            }
-        }
-
-        listTracks.setOnItemClickListener { _, _, position, _ ->
-            playTrackAt(position, 0)
-        }
-
-        etSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                applyFilterAndTab()
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-
-        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    playbackService?.seekTo(progress)
-                    tvElapsed.text = formatMillis(progress)
-                }
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {
-                isSeeking = true
-            }
-            override fun onStopTrackingTouch(sb: SeekBar?) {
-                isSeeking = false
-            }
-        })
-
-        seekSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                val speed = (0.5f + progress * 0.1f).coerceIn(0.5f, 2.0f)
-                currentSpeed = speed
-                tvSpeedLabel.text = String.format(Locale.US, "السرعة: %.1fx", speed)
-                playbackService?.setPlaybackSpeed(speed)
-                savePreferences()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-
-        seekDepth.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                currentDepthProgress = progress
-                val percent = (progress * 100) / 1000
-                tvDepthLabel.text = "العمق: $percent%"
-                playbackService?.setSoundDepth(progress)
-                savePreferences()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-    }
-
-    private fun playNextTrack() {
-        if (visibleItems.isEmpty()) return
-        val next = if (isShuffle && visibleItems.size > 1) {
-            var candidate = Random.nextInt(visibleItems.size)
-            if (candidate == currentIndex) {
-                candidate = (candidate + 1) % visibleItems.size
-            }
-            candidate
-        } else {
-            if (currentIndex < 0) 0 else (currentIndex + 1) % visibleItems.size
-        }
-        playTrackAt(next, 0)
-    }
-
-    private fun playTrackAt(index: Int, startPositionMs: Int) {
-        if (index !in visibleItems.indices) return
-        val item = visibleItems[index]
-        currentIndex = index
-        currentPlayingTrack = item
-        lastSavedTrackId = item.id
-        lastSavedPosMs = startPositionMs
-
-        val cover = extractCoverBitmap(item)
-        updateCoverView(item, cover)
-
-        tvCurrentTrack.text = item.title
-        btnFavCurrent.text = if (favoriteIds.contains(item.id)) "♥" else "♡"
-        adapter.notifyDataSetChanged()
-        savePreferences()
-
-        val svc = playbackService
-        if (svc != null) {
-            svc.setPlaybackSpeed(currentSpeed)
-            svc.setSoundDepth(currentDepthProgress)
-            svc.setLoopingTrack(isRepeat)
-            svc.playTrack(item, index, cover, startPositionMs)
-        } else {
-            bindPlaybackService()
-        }
-    }
-
-    private fun checkAndRequestMediaPermissions() {
-        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            arrayOf(
-                Manifest.permission.READ_MEDIA_AUDIO,
-                Manifest.permission.READ_MEDIA_VIDEO
-            )
-        } else {
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
-
-        val granted = perms.all {
-            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
-        }
-
-        if (granted) {
-            loadAllMedia()
-        } else {
-            permissionLauncher.launch(perms)
-        }
-    }
-
-    private fun loadAllMedia() {
-        audioItems.clear()
-        videoItems.clear()
-
-        loadAudioCollection()
-        loadVideoCollection()
-
-        applyFilterAndTab()
-        restoreLastSavedTrackState()
-
-        tvStatus.text = if (audioItems.isEmpty() && videoItems.isEmpty()) {
-            "لم يتم العثور على ملفات صوتية أو فيديو"
-        } else {
-            "جاهز • صوت: ${audioItems.size} | فيديو: ${videoItems.size}"
-        }
-    }
-
-    private fun restoreLastSavedTrackState() {
-        val savedId = lastSavedTrackId ?: return
-        val found = (audioItems + videoItems).firstOrNull { it.id == savedId } ?: return
-        pendingRestoreTrack = found
-        pendingRestorePosMs = lastSavedPosMs
-        if (currentPlayingTrack == null) {
-            currentPlayingTrack = found
-            tvCurrentTrack.text = found.title
-            btnFavCurrent.text = if (favoriteIds.contains(found.id)) "♥" else "♡"
-            tvElapsed.text = formatMillis(lastSavedPosMs)
-            updateCoverView(found, null)
-            adapter.notifyDataSetChanged()
-        }
-    }
-
-    private fun loadAudioCollection() {
+    private fun bindAndStartService() {
+        val intent = Intent(this, PlaybackService::class.java)
         try {
-            val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-            } else {
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            }
-
-            val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-            val projection = if (hasRelativePath) {
-                arrayOf(
-                    MediaStore.Audio.Media._ID,
-                    MediaStore.Audio.Media.TITLE,
-                    MediaStore.Audio.Media.DISPLAY_NAME,
-                    MediaStore.Audio.Media.ARTIST,
-                    MediaStore.Audio.Media.RELATIVE_PATH
-                )
-            } else {
-                arrayOf(
-                    MediaStore.Audio.Media._ID,
-                    MediaStore.Audio.Media.TITLE,
-                    MediaStore.Audio.Media.DISPLAY_NAME,
-                    MediaStore.Audio.Media.ARTIST
-                )
-            }
-
-            contentResolver.query(
-                uri,
-                projection,
-                "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-                null,
-                "${MediaStore.Audio.Media.TITLE} ASC"
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-                val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                val relCol = if (hasRelativePath) {
-                    cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
-                } else {
-                    -1
-                }
-
-                var idx = 0
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(idCol)
-                    val raw = cursor.getString(titleCol) ?: cursor.getString(nameCol) ?: ""
-                    val artist = cursor.getString(artistCol)?.takeIf {
-                        it.isNotBlank() && !it.equals("<unknown>", true)
-                    } ?: "ملف صوتي"
-                    val folder = if (relCol >= 0) {
-                        extractFolderName(cursor.getString(relCol))
-                    } else {
-                        "Audio"
-                    }
-
-                    val contentUri = Uri.withAppendedPath(uri, id.toString())
-                    audioItems.add(
-                        MediaItemTrack(
-                            id = "aud_$id",
-                            title = cleanTitle(raw, idx),
-                            subtitle = artist,
-                            folderName = folder,
-                            uri = contentUri,
-                            isVideo = false
-                        )
-                    )
-                    idx++
-                }
-            }
+            startService(intent)
         } catch (_: Exception) {
         }
+        bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
     }
 
-    private fun loadVideoCollection() {
-        try {
-            val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-            } else {
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-            }
-
-            val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-            val projection = if (hasRelativePath) {
-                arrayOf(
-                    MediaStore.Video.Media._ID,
-                    MediaStore.Video.Media.TITLE,
-                    MediaStore.Video.Media.DISPLAY_NAME,
-                    MediaStore.Video.Media.DURATION,
-                    MediaStore.Video.Media.RELATIVE_PATH
-                )
-            } else {
-                arrayOf(
-                    MediaStore.Video.Media._ID,
-                    MediaStore.Video.Media.TITLE,
-                    MediaStore.Video.Media.DISPLAY_NAME,
-                    MediaStore.Video.Media.DURATION
-                )
-            }
-
-            contentResolver.query(
-                uri,
-                projection,
-                null,
-                null,
-                "${MediaStore.Video.Media.TITLE} ASC"
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
-                val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.TITLE)
-                val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
-                val durCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
-                val relCol = if (hasRelativePath) {
-                    cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
-                } else {
-                    -1
-                }
-
-                var idx = 0
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(idCol)
-                    val raw = cursor.getString(titleCol) ?: cursor.getString(nameCol) ?: ""
-                    val durMs = cursor.getInt(durCol)
-                    val durText = if (durMs > 0) formatMillis(durMs) else "فيديو"
-                    val folder = if (relCol >= 0) {
-                        extractFolderName(cursor.getString(relCol))
-                    } else {
-                        "Video"
-                    }
-
-                    val contentUri = Uri.withAppendedPath(uri, id.toString())
-                    videoItems.add(
-                        MediaItemTrack(
-                            id = "vid_$id",
-                            title = cleanTitle(raw, idx),
-                            subtitle = durText,
-                            folderName = folder,
-                            uri = contentUri,
-                            isVideo = true
-                        )
-                    )
-                    idx++
-                }
-            }
-        } catch (_: Exception) {
+    private fun registerMediaReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(PlaybackService.ACTION_NEXT)
+            addAction(PlaybackService.ACTION_PREV)
         }
-    }
-
-    override fun onTrackChanged(track: MediaItemTrack?, index: Int) {
-        runOnUiThread {
-            currentPlayingTrack = track
-            currentIndex = visibleItems.indexOfFirst { it.id == track?.id }
-            tvCurrentTrack.text = track?.title ?: "QSY Music"
-            btnFavCurrent.text = if (track != null && favoriteIds.contains(track.id)) "♥" else "♡"
-            val dur = playbackService?.durationMs() ?: 1
-            seekBar.max = dur
-            tvDuration.text = formatMillis(dur)
-            updateCoverView(track, playbackService?.currentCover)
-            adapter.notifyDataSetChanged()
-            savePreferences()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(mediaControlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(mediaControlReceiver, filter)
         }
-    }
-
-    override fun onPlaybackStateChanged(isPlaying: Boolean) {
-        runOnUiThread {
-            btnPlayPause.text = if (isPlaying) "إيقاف" else "تشغيل"
-            val isVid = currentPlayingTrack?.isVideo == true
-            tvStatus.text = when {
-                isPlaying && isVid -> "قيد التشغيل • صوت الفيديو فقط"
-                isPlaying -> "قيد التشغيل • خلفية وسماعات"
-                currentPlayingTrack != null -> "متوقف مؤقتاً"
-                else -> "جاهز"
-            }
-            savePreferences()
-        }
-    }
-
-    override fun onTrackCompleted() {
-        runOnUiThread {
-            playNextTrack()
-        }
-    }
-
-    override fun onError(message: String) {
-        runOnUiThread {
-            tvStatus.text = message
-        }
-    }
-
-    override fun onPause() {
-        savePreferences()
-        super.onPause()
     }
 
     override fun onDestroy() {
-        savePreferences()
-        handler.removeCallbacks(progressRunnable)
+        handler.removeCallbacks(progressTicker)
+        try {
+            unregisterReceiver(mediaControlReceiver)
+        } catch (_: Exception) {
+        }
         if (isBound) {
             try {
-                playbackService?.setListener(null)
                 unbindService(serviceConnection)
             } catch (_: Exception) {
             }
