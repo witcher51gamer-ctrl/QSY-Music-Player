@@ -17,11 +17,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
-import android.support.v4.media.MediaMetadataCompat
-import android.support.v4.media.session.MediaSessionCompat
-import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
-import androidx.media.app.NotificationCompat.MediaStyle
 
 class PlaybackService : Service() {
 
@@ -31,7 +27,6 @@ class PlaybackService : Service() {
 
     private val binder = LocalBinder()
     private var mediaPlayer: MediaPlayer? = null
-    private var mediaSession: MediaSessionCompat? = null
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -63,34 +58,6 @@ class PlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        initMediaSession()
-    }
-
-    private fun initMediaSession() {
-        mediaSession = MediaSessionCompat(this, "QSYMusicSession").apply {
-            setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() {
-                    resumePlayback()
-                }
-
-                override fun onPause() {
-                    pausePlayback()
-                }
-
-                override fun onSkipToNext() {
-                    sendBroadcast(Intent(ACTION_NEXT).setPackage(packageName))
-                }
-
-                override fun onSkipToPrevious() {
-                    sendBroadcast(Intent(ACTION_PREV).setPackage(packageName))
-                }
-
-                override fun onStop() {
-                    stopAndDismissNotification()
-                }
-            })
-            isActive = true
-        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -140,17 +107,15 @@ class PlaybackService : Service() {
                     setupAudioEffects(player.audioSessionId)
                     applyPlaybackSpeed(speed)
                     player.start()
-                    updateMediaSessionState()
                     showOrUpdateNotification()
                     onStateChanged?.invoke()
                 }
                 setOnCompletionListener {
-                    updateMediaSessionState()
+                    showOrUpdateNotification()
                     onStateChanged?.invoke()
                     onTrackEnded?.invoke()
                 }
                 setOnErrorListener { _, _, _ ->
-                    updateMediaSessionState()
                     showOrUpdateNotification()
                     onStateChanged?.invoke()
                     true
@@ -169,7 +134,6 @@ class PlaybackService : Service() {
             if (!mp.isPlaying) {
                 applyPlaybackSpeed(speed)
                 mp.start()
-                updateMediaSessionState()
                 showOrUpdateNotification()
                 onStateChanged?.invoke()
             }
@@ -182,7 +146,6 @@ class PlaybackService : Service() {
         try {
             if (mp.isPlaying) {
                 mp.pause()
-                updateMediaSessionState()
                 showOrUpdateNotification()
                 onStateChanged?.invoke()
             }
@@ -199,9 +162,6 @@ class PlaybackService : Service() {
         }
         releasePlayerOnly()
         releaseEffects()
-
-        mediaSession?.isActive = false
-        updateMediaSessionState()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -244,7 +204,6 @@ class PlaybackService : Service() {
     fun seekTo(positionMs: Int) {
         try {
             mediaPlayer?.seekTo(positionMs.coerceAtLeast(0))
-            updateMediaSessionState()
             onStateChanged?.invoke()
         } catch (_: Exception) {
         }
@@ -253,7 +212,6 @@ class PlaybackService : Service() {
     fun setPlaybackSpeed(newSpeed: Float) {
         speed = newSpeed.coerceIn(0.5f, 2.0f)
         applyPlaybackSpeed(speed)
-        updateMediaSessionState()
     }
 
     fun getPlaybackSpeed(): Float = speed
@@ -313,10 +271,10 @@ class PlaybackService : Service() {
                 }
             }
             reverb?.let { rv ->
-                val decay = ((depthStrength / 1000f) * 2400f).toInt()
-                val room = ((depthStrength / 1000f) * -1200f).toInt()
-                rv.decayTime = decay
-                rv.roomLevel = room
+                val decay = ((depthStrength / 1000f) * 2400f).toInt().coerceIn(0, Short.MAX_VALUE.toInt())
+                val room = ((depthStrength / 1000f) * -1200f).toInt().coerceIn(Short.MIN_VALUE.toInt(), 0)
+                rv.decayTime = decay.toShort()
+                rv.roomLevel = room.toShort()
             }
         } catch (_: Exception) {
         }
@@ -380,43 +338,6 @@ class PlaybackService : Service() {
         } catch (_: Exception) {
         }
         mediaPlayer = null
-    }
-
-    private fun updateMediaSessionState() {
-        val playing = isPlaying()
-        val pos = getCurrentPosition().toLong()
-        val state = if (playing) {
-            PlaybackStateCompat.STATE_PLAYING
-        } else if (mediaPlayer != null) {
-            PlaybackStateCompat.STATE_PAUSED
-        } else {
-            PlaybackStateCompat.STATE_STOPPED
-        }
-
-        val actions = PlaybackStateCompat.ACTION_PLAY or
-            PlaybackStateCompat.ACTION_PAUSE or
-            PlaybackStateCompat.ACTION_PLAY_PAUSE or
-            PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-            PlaybackStateCompat.ACTION_STOP
-
-        mediaSession?.setPlaybackState(
-            PlaybackStateCompat.Builder()
-                .setActions(actions)
-                .setState(state, pos, if (playing) speed else 0f)
-                .build()
-        )
-
-        val metaBuilder = MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, getDuration().toLong())
-
-        currentCoverBitmap?.let {
-            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
-        }
-
-        mediaSession?.setMetadata(metaBuilder.build())
     }
 
     private fun showOrUpdateNotification() {
@@ -508,14 +429,6 @@ class PlaybackService : Service() {
 
         currentCoverBitmap?.let { builder.setLargeIcon(it) }
 
-        mediaSession?.let { session ->
-            builder.setStyle(
-                MediaStyle()
-                    .setMediaSession(session.sessionToken)
-                    .setShowActionsInCompactView(0, 1, 3)
-            )
-        }
-
         return builder.build()
     }
 
@@ -543,8 +456,6 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         stopAndDismissNotification()
-        mediaSession?.release()
-        mediaSession = null
         super.onDestroy()
     }
 }
