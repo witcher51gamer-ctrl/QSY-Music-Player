@@ -5,9 +5,9 @@
     android:layout_height="match_parent"
     android:background="#070709"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="12dp">
 
-    <!-- Top Header -->
+    <!-- Top Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -32,8 +32,8 @@
             android:layout_height="32dp"
             android:layout_marginEnd="6dp"
             android:background="@drawable/bg_pill_dark"
-            android:paddingHorizontal="10dp"
-            android:text="داكن"
+            android:paddingHorizontal="11dp"
+            android:text="☾ داكن"
             android:textColor="#E59A24"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -43,84 +43,101 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_pill_dark"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="5dp"
-            android:text="0 مقطع"
+            android:paddingHorizontal="11dp"
+            android:paddingVertical="6dp"
+            android:text="0"
             android:textColor="#E59A24"
-            android:textSize="11sp" />
-    </LinearLayout>
-
-    <!-- Tabs: Audio / Video Audio / Folders / Favorites -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
-
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnTabAudio"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_marginEnd="3dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_pill_bronze"
-            android:text="المقاطع"
-            android:textColor="#070709"
             android:textSize="11sp"
             android:textStyle="bold" />
-
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnTabVideos"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_marginHorizontal="3dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_pill_dark"
-            android:text="فيديو (صوت)"
-            android:textColor="#E2E2EC"
-            android:textSize="11sp" />
-
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnTabFolders"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_marginHorizontal="3dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_pill_dark"
-            android:text="المجلدات"
-            android:textColor="#E2E2EC"
-            android:textSize="11sp" />
-
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnTabFav"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_marginStart="3dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_pill_dark"
-            android:text="المفضلة"
-            android:textColor="#E2E2EC"
-            android:textSize="11sp" />
     </LinearLayout>
+
+    <!-- Tabs: Tracks / Video Sound / Folders / Playlists / Favorites -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnTabAudio"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_bronze"
+                android:paddingHorizontal="14dp"
+                android:text="♪ المسارات"
+                android:textColor="#070709"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnTabVideos"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:paddingHorizontal="14dp"
+                android:text="▶ صوت فيديو"
+                android:textColor="#E2E2EC"
+                android:textSize="11sp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnTabFolders"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:paddingHorizontal="14dp"
+                android:text="📁 المجلدات"
+                android:textColor="#E2E2EC"
+                android:textSize="11sp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnTabPlaylists"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:paddingHorizontal="14dp"
+                android:text="☰ القوائم"
+                android:textColor="#E2E2EC"
+                android:textSize="11sp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnTabFav"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_pill_dark"
+                android:paddingHorizontal="14dp"
+                android:text="♥ المفضلة"
+                android:textColor="#E2E2EC"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
     <!-- Search + Shuffle All -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <EditText
             android:id="@+id/etSearch"
             android:layout_width="0dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="6dp"
+            android:layout_height="42dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:background="@drawable/bg_card"
-            android:hint="البحث بالاسم أو الفنان أو المجلد..."
+            android:hint="🔍 بحث بالاسم أو الفنان أو المجلد..."
             android:inputType="text"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="14dp"
             android:singleLine="true"
             android:textColor="#FFFFFF"
             android:textColorHint="#7A7A88"
@@ -129,25 +146,25 @@
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnShuffleAll"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_height="42dp"
             android:background="@drawable/bg_pill_dark"
-            android:paddingHorizontal="12dp"
-            android:text="خلط الكل"
+            android:paddingHorizontal="14dp"
+            android:text="⇄ خلط"
             android:textColor="#E59A24"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Library List -->
+    <!-- Library / Folders / Playlists List -->
     <LinearLayout
         android:id="@+id/listContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:layout_weight="1"
         android:background="@drawable/bg_card"
         android:orientation="vertical"
-        android:padding="6dp">
+        android:padding="8dp">
 
         <ListView
             android:id="@+id/listTracks"
@@ -158,17 +175,17 @@
             android:scrollbars="none" />
     </LinearLayout>
 
-    <!-- Now Playing / Cover / Controls / EQ / Speed / Depth Panel -->
+    <!-- Mini / Main Player Card -->
     <LinearLayout
         android:id="@+id/playerPanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="10dp"
         android:background="@drawable/bg_card"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:padding="12dp">
 
-        <!-- Cover + Title + Artist + Favorite -->
+        <!-- Cover + Title + Artist + Favorite + Sound Tools Toggle -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -177,8 +194,8 @@
 
             <ImageView
                 android:id="@+id/ivCover"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
                 android:layout_marginEnd="10dp"
                 android:background="@drawable/bg_pill_dark"
                 android:contentDescription="غلاف المقطع"
@@ -198,9 +215,9 @@
                     android:ellipsize="marquee"
                     android:marqueeRepeatLimit="marquee_forever"
                     android:singleLine="true"
-                    android:text="اختر مقطعاً أو فيديو لتشغيل صوته"
+                    android:text="اختر مقطعاً أو فيديو"
                     android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -209,36 +226,46 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:singleLine="true"
-                    android:text="جاهز • تشغيل خلفي وسماعات"
+                    android:text="جاهز"
                     android:textColor="#9A9AA6"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnToggleSoundPanel"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:text="🎛"
+                android:textColor="#E59A24"
+                android:textSize="15sp" />
+
+            <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnFavCurrent"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
                 android:background="@drawable/bg_pill_dark"
                 android:text="♡"
                 android:textColor="#E59A24"
-                android:textSize="16sp" />
+                android:textSize="17sp" />
         </LinearLayout>
 
-        <!-- Time + SeekBar -->
+        <!-- Timeline -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/tvElapsed"
-                android:layout_width="42dp"
+                android:layout_width="44dp"
                 android:layout_height="wrap_content"
                 android:text="00:00"
                 android:textColor="#B8B8C4"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
 
             <SeekBar
                 android:id="@+id/seekBar"
@@ -250,164 +277,175 @@
 
             <TextView
                 android:id="@+id/tvDuration"
-                android:layout_width="42dp"
+                android:layout_width="44dp"
                 android:layout_height="wrap_content"
                 android:gravity="end"
                 android:text="00:00"
                 android:textColor="#B8B8C4"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- Transport Controls + Fast Seek (-10s / +10s) -->
+        <!-- Visual Transport Controls -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:gravity="center"
             android:orientation="horizontal">
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnShuffle"
                 android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginEnd="2dp"
+                android:layout_height="38dp"
+                android:layout_marginEnd="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="عشوائي"
+                android:text="⇄"
                 android:textColor="#D4D4DF"
-                android:textSize="10sp" />
+                android:textSize="15sp" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnRewind10"
                 android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginHorizontal="2dp"
-                android:layout_weight="0.9"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="3dp"
+                android:layout_weight="1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="-10s"
+                android:text="⏪"
                 android:textColor="#E2E2EC"
-                android:textSize="10sp" />
+                android:textSize="13sp" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnPrev"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginHorizontal="2dp"
-                android:layout_weight="1"
+                android:layout_height="40dp"
+                android:layout_marginHorizontal="3dp"
+                android:layout_weight="1.1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="السابق"
+                android:text="|◀"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp" />
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnPlayPause"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginHorizontal="3dp"
-                android:layout_weight="1.35"
+                android:layout_height="44dp"
+                android:layout_marginHorizontal="5dp"
+                android:layout_weight="1.5"
                 android:background="@drawable/bg_pill_bronze"
-                android:text="تشغيل"
+                android:text="▶"
                 android:textColor="#070709"
-                android:textSize="12sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnNext"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginHorizontal="2dp"
-                android:layout_weight="1"
+                android:layout_height="40dp"
+                android:layout_marginHorizontal="3dp"
+                android:layout_weight="1.1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="التالي"
+                android:text="▶|"
                 android:textColor="#FFFFFF"
-                android:textSize="11sp" />
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnForward10"
                 android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginHorizontal="2dp"
-                android:layout_weight="0.9"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="3dp"
+                android:layout_weight="1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="+10s"
+                android:text="⏩"
                 android:textColor="#E2E2EC"
-                android:textSize="10sp" />
+                android:textSize="13sp" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnRepeat"
                 android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginStart="2dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="تكرار"
+                android:text="↻"
                 android:textColor="#D4D4DF"
-                android:textSize="10sp" />
+                android:textSize="15sp" />
         </LinearLayout>
 
-        <!-- Speed Control + Equalizer Preset Button -->
+        <!-- Collapsible Sound Studio (Speed + EQ + Depth) -->
         <LinearLayout
+            android:id="@+id/soundStudioPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginTop="10dp"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-            <TextView
-                android:id="@+id/tvSpeedLabel"
-                android:layout_width="86dp"
+            <!-- Speed + EQ -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="السرعة: 1.0x"
-                android:textColor="#E59A24"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <SeekBar
-                android:id="@+id/seekSpeed"
-                android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvSpeedLabel"
+                    android:layout_width="86dp"
+                    android:layout_height="wrap_content"
+                    android:text="السرعة: 1.0x"
+                    android:textColor="#E59A24"
+                    android:textSize="11sp" />
+
+                <SeekBar
+                    android:id="@+id/seekSpeed"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="15"
+                    android:progress="5"
+                    android:progressTint="#E59A24"
+                    android:thumbTint="#E59A24" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnEqPreset"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:paddingHorizontal="10dp"
+                    android:text="EQ: عادي"
+                    android:textColor="#E59A24"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- Depth (Bass + Reverb) -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:max="15"
-                android:progress="5"
-                android:progressTint="#E59A24"
-                android:thumbTint="#E59A24" />
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnEqPreset"
-                android:layout_width="wrap_content"
-                android:layout_height="30dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_pill_dark"
-                android:paddingHorizontal="10dp"
-                android:text="EQ: عادي"
-                android:textColor="#E59A24"
-                android:textSize="10sp" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/tvDepthLabel"
+                    android:layout_width="86dp"
+                    android:layout_height="wrap_content"
+                    android:text="العمق: 0%"
+                    android:textColor="#E59A24"
+                    android:textSize="11sp" />
 
-        <!-- Sound Depth (Bass + Reverb) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/tvDepthLabel"
-                android:layout_width="86dp"
-                android:layout_height="wrap_content"
-                android:text="العمق: 0%"
-                android:textColor="#E59A24"
-                android:textSize="11sp" />
-
-            <SeekBar
-                android:id="@+id/seekDepth"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:max="1000"
-                android:progress="0"
-                android:progressTint="#E59A24"
-                android:thumbTint="#E59A24" />
+                <SeekBar
+                    android:id="@+id/seekDepth"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="1000"
+                    android:progress="0"
+                    android:progressTint="#E59A24"
+                    android:thumbTint="#E59A24" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
