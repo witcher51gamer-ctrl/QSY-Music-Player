@@ -120,7 +120,7 @@
         </LinearLayout>
     </HorizontalScrollView>
 
-    <!-- Search + Shuffle All -->
+    <!-- Search + Sort + Shuffle All -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -132,26 +132,38 @@
             android:id="@+id/etSearch"
             android:layout_width="0dp"
             android:layout_height="42dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:background="@drawable/bg_card"
-            android:hint="🔍 بحث بالاسم أو الفنان أو المجلد..."
+            android:hint="🔍 بحث..."
             android:inputType="text"
-            android:paddingHorizontal="14dp"
+            android:paddingHorizontal="12dp"
             android:singleLine="true"
             android:textColor="#FFFFFF"
             android:textColorHint="#7A7A88"
             android:textSize="12sp" />
 
         <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnSort"
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_pill_dark"
+            android:paddingHorizontal="11dp"
+            android:text="⇅ ترتيب"
+            android:textColor="#E2E2EC"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnShuffleAll"
             android:layout_width="wrap_content"
             android:layout_height="42dp"
             android:background="@drawable/bg_pill_dark"
-            android:paddingHorizontal="14dp"
+            android:paddingHorizontal="12dp"
             android:text="⇄ خلط"
             android:textColor="#E59A24"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -237,9 +249,10 @@
                 android:layout_height="40dp"
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_pill_dark"
-                android:text="🎛"
+                android:text="EQ"
                 android:textColor="#E59A24"
-                android:textSize="15sp" />
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnFavCurrent"
@@ -248,7 +261,8 @@
                 android:background="@drawable/bg_pill_dark"
                 android:text="♡"
                 android:textColor="#E59A24"
-                android:textSize="17sp" />
+                android:textSize="18sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Timeline -->
@@ -285,7 +299,7 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- Visual Transport Controls -->
+        <!-- Clean Vector Transport Controls -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -293,85 +307,89 @@
             android:gravity="center"
             android:orientation="horizontal">
 
-            <androidx.appcompat.widget.AppCompatButton
+            <ImageButton
                 android:id="@+id/btnShuffle"
                 android:layout_width="0dp"
                 android:layout_height="38dp"
-                android:layout_marginEnd="4dp"
+                android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="⇄"
-                android:textColor="#D4D4DF"
-                android:textSize="15sp" />
+                android:contentDescription="خلط"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_qsy_shuffle" />
 
-            <androidx.appcompat.widget.AppCompatButton
+            <ImageButton
                 android:id="@+id/btnRewind10"
                 android:layout_width="0dp"
                 android:layout_height="38dp"
-                android:layout_marginHorizontal="3dp"
+                android:layout_marginHorizontal="2dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="⏪"
-                android:textColor="#E2E2EC"
-                android:textSize="13sp" />
+                android:contentDescription="ترجيع 10 ثواني"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_qsy_rewind" />
 
-            <androidx.appcompat.widget.AppCompatButton
+            <ImageButton
                 android:id="@+id/btnPrev"
                 android:layout_width="0dp"
                 android:layout_height="40dp"
                 android:layout_marginHorizontal="3dp"
-                android:layout_weight="1.1"
+                android:layout_weight="1.15"
                 android:background="@drawable/bg_pill_dark"
-                android:text="|◀"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:contentDescription="السابق"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_qsy_prev" />
 
-            <androidx.appcompat.widget.AppCompatButton
+            <ImageButton
                 android:id="@+id/btnPlayPause"
                 android:layout_width="0dp"
                 android:layout_height="44dp"
                 android:layout_marginHorizontal="5dp"
                 android:layout_weight="1.5"
                 android:background="@drawable/bg_pill_bronze"
-                android:text="▶"
-                android:textColor="#070709"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:contentDescription="تشغيل أو إيقاف"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_qsy_play" />
 
-            <androidx.appcompat.widget.AppCompatButton
+            <ImageButton
                 android:id="@+id/btnNext"
                 android:layout_width="0dp"
                 android:layout_height="40dp"
                 android:layout_marginHorizontal="3dp"
-                android:layout_weight="1.1"
+                android:layout_weight="1.15"
                 android:background="@drawable/bg_pill_dark"
-                android:text="▶|"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:contentDescription="التالي"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_qsy_next" />
 
-            <androidx.appcompat.widget.AppCompatButton
+            <ImageButton
                 android:id="@+id/btnForward10"
                 android:layout_width="0dp"
                 android:layout_height="38dp"
-                android:layout_marginHorizontal="3dp"
+                android:layout_marginHorizontal="2dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="⏩"
-                android:textColor="#E2E2EC"
-                android:textSize="13sp" />
+                android:contentDescription="تقديم 10 ثواني"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_qsy_forward" />
 
-            <androidx.appcompat.widget.AppCompatButton
+            <ImageButton
                 android:id="@+id/btnRepeat"
                 android:layout_width="0dp"
                 android:layout_height="38dp"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_pill_dark"
-                android:text="↻"
-                android:textColor="#D4D4DF"
-                android:textSize="15sp" />
+                android:contentDescription="تكرار"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_qsy_repeat" />
         </LinearLayout>
 
         <!-- Collapsible Sound Studio (Speed + EQ + Depth) -->
