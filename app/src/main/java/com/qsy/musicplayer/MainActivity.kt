@@ -13,6 +13,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -29,6 +31,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -50,6 +53,7 @@ data class MediaItem(
     val artist: String,
     val folderName: String,
     val durationMs: Long,
+    val sizeBytes: Long,
     val dateAddedSec: Long,
     val isVideo: Boolean
 )
@@ -65,6 +69,16 @@ enum class TabMode {
 
 enum class RepeatMode {
     NONE, ALL, ONE
+}
+
+enum class SortMode(val label: String) {
+    DATE_DESC("الأحدث إضافة"),
+    NAME_ASC("الاسم (أ ← ي)"),
+    NAME_DESC("الاسم (ي ← أ)"),
+    SIZE_DESC("الحجم (الأكبر ← الأصغر)"),
+    SIZE_ASC("الحجم (الأصغر ← الأكبر)"),
+    DURATION_DESC("المدة (الأطول ← الأقصر)"),
+    DURATION_ASC("المدة (الأقصر ← الأطول)")
 }
 
 class MainActivity : AppCompatActivity() {
@@ -90,6 +104,7 @@ class MainActivity : AppCompatActivity() {
 
     private var isShuffle: Boolean = false
     private var repeatMode: RepeatMode = RepeatMode.NONE
+    private var sortMode: SortMode = SortMode.DATE_DESC
     private var isDarkTheme: Boolean = true
     private var isSoundPanelOpen: Boolean = false
     private var isUserSeeking: Boolean = false
@@ -106,6 +121,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTabFav: Button
 
     private lateinit var etSearch: EditText
+    private lateinit var btnSort: Button
     private lateinit var btnShuffleAll: Button
     private lateinit var listTracks: ListView
 
@@ -120,13 +136,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var seekBar: SeekBar
     private lateinit var tvDuration: TextView
 
-    private lateinit var btnShuffle: Button
-    private lateinit var btnRewind10: Button
-    private lateinit var btnPrev: Button
-    private lateinit var btnPlayPause: Button
-    private lateinit var btnNext: Button
-    private lateinit var btnForward10: Button
-    private lateinit var btnRepeat: Button
+    private lateinit var btnShuffle: ImageButton
+    private lateinit var btnRewind10: ImageButton
+    private lateinit var btnPrev: ImageButton
+    private lateinit var btnPlayPause: ImageButton
+    private lateinit var btnNext: ImageButton
+    private lateinit var btnForward10: ImageButton
+    private lateinit var btnRepeat: ImageButton
 
     private lateinit var soundStudioPanel: LinearLayout
     private lateinit var tvSpeedLabel: TextView
@@ -186,6 +202,7 @@ class MainActivity : AppCompatActivity() {
         isDarkTheme = prefs.getBoolean("dark_theme", true)
         isShuffle = prefs.getBoolean("shuffle", false)
         repeatMode = RepeatMode.entries.getOrElse(prefs.getInt("repeat_mode", 0)) { RepeatMode.NONE }
+        sortMode = SortMode.entries.getOrElse(prefs.getInt("sort_mode", 0)) { SortMode.DATE_DESC }
 
         bindViews()
         setupListeners()
@@ -210,6 +227,7 @@ class MainActivity : AppCompatActivity() {
         btnTabFav = findViewById(R.id.btnTabFav)
 
         etSearch = findViewById(R.id.etSearch)
+        btnSort = findViewById(R.id.btnSort)
         btnShuffleAll = findViewById(R.id.btnShuffleAll)
         listTracks = findViewById(R.id.listTracks)
 
@@ -261,6 +279,10 @@ class MainActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+
+        btnSort.setOnClickListener {
+            showSortDialog()
+        }
 
         btnShuffleAll.setOnClickListener {
             val pool = when (currentTab) {
@@ -384,7 +406,6 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // Progress 0..15 -> 0.5x .. 2.0x (step 0.1x, 5 = 1.0x)
         seekSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 val spd = 0.5f + (progress * 0.1f)
@@ -422,6 +443,38 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun showSortDialog() {
+        val modes = SortMode.entries
+        val labels = modes.map { it.label }.toTypedArray()
+        val checked = modes.indexOf(sortMode).coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle("ترتيب المقاطع")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                sortMode = modes[which]
+                prefs.edit().putInt("sort_mode", sortMode.ordinal).apply()
+                btnSort.setTextColor(
+                    if (sortMode != SortMode.DATE_DESC) Color.parseColor("#E59A24")
+                    else if (isDarkTheme) Color.parseColor("#E2E2EC") else Color.parseColor("#1D1D24")
+                )
+                refreshCurrentView()
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun applySort(items: List<MediaItem>): List<MediaItem> {
+        return when (sortMode) {
+            SortMode.DATE_DESC -> items.sortedByDescending { it.dateAddedSec }
+            SortMode.NAME_ASC -> items.sortedBy { it.cleanTitle.lowercase(Locale.getDefault()) }
+            SortMode.NAME_DESC -> items.sortedByDescending { it.cleanTitle.lowercase(Locale.getDefault()) }
+            SortMode.SIZE_DESC -> items.sortedByDescending { it.sizeBytes }
+            SortMode.SIZE_ASC -> items.sortedBy { it.sizeBytes }
+            SortMode.DURATION_DESC -> items.sortedByDescending { it.durationMs }
+            SortMode.DURATION_ASC -> items.sortedBy { it.durationMs }
+        }
+    }
+
     private fun switchTab(tab: TabMode) {
         currentTab = tab
         if (tab != TabMode.FOLDERS) selectedFolder = null
@@ -442,11 +495,11 @@ class MainActivity : AppCompatActivity() {
             if (mode == currentTab) {
                 btn.setBackgroundResource(R.drawable.bg_pill_bronze)
                 btn.setTextColor(Color.parseColor("#070709"))
-                btn.setTypeface(btn.typeface, android.graphics.Typeface.BOLD)
+                btn.setTypeface(btn.typeface, Typeface.BOLD)
             } else {
                 btn.setBackgroundResource(R.drawable.bg_pill_dark)
                 btn.setTextColor(if (isDarkTheme) Color.parseColor("#E2E2EC") else Color.parseColor("#1D1D24"))
-                btn.setTypeface(btn.typeface, android.graphics.Typeface.NORMAL)
+                btn.setTypeface(btn.typeface, Typeface.NORMAL)
             }
         }
     }
@@ -473,22 +526,31 @@ class MainActivity : AppCompatActivity() {
             tvElapsed.setTextColor(Color.parseColor("#444452"))
             tvDuration.setTextColor(Color.parseColor("#444452"))
         }
+        val iconColor = if (isDarkTheme) Color.WHITE else Color.parseColor("#111116")
+        btnPrev.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
+        btnNext.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
+        btnRewind10.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
+        btnForward10.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
+
+        btnSort.setTextColor(
+            if (sortMode != SortMode.DATE_DESC) Color.parseColor("#E59A24")
+            else if (isDarkTheme) Color.parseColor("#E2E2EC") else Color.parseColor("#1D1D24")
+        )
         updateTabButtonsUi()
         updateModeButtonsUi()
     }
 
     private fun updateModeButtonsUi() {
-        btnShuffle.setTextColor(
-            if (isShuffle) Color.parseColor("#E59A24")
-            else if (isDarkTheme) Color.parseColor("#D4D4DF") else Color.parseColor("#555564")
+        val normalIconColor = if (isDarkTheme) Color.WHITE else Color.parseColor("#111116")
+        val activeColor = Color.parseColor("#E59A24")
+
+        btnShuffle.setColorFilter(
+            if (isShuffle) activeColor else normalIconColor,
+            PorterDuff.Mode.SRC_IN
         )
-        btnRepeat.text = when (repeatMode) {
-            RepeatMode.ONE -> "↻1"
-            else -> "↻"
-        }
-        btnRepeat.setTextColor(
-            if (repeatMode != RepeatMode.NONE) Color.parseColor("#E59A24")
-            else if (isDarkTheme) Color.parseColor("#D4D4DF") else Color.parseColor("#555564")
+        btnRepeat.setColorFilter(
+            if (repeatMode != RepeatMode.NONE) activeColor else normalIconColor,
+            PorterDuff.Mode.SRC_IN
         )
     }
 
@@ -543,6 +605,7 @@ class MainActivity : AppCompatActivity() {
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.DURATION,
+            MediaStore.MediaColumns.SIZE,
             MediaStore.MediaColumns.DATE_ADDED
         )
         if (!isVideo) {
@@ -575,6 +638,7 @@ class MainActivity : AppCompatActivity() {
                     cursor.getColumnIndex(MediaStore.Video.VideoColumns.ARTIST)
                 }
                 val durCol = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
+                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
                 val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
                 val bucketCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
@@ -593,6 +657,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     val artistRaw = if (artistCol >= 0) cursor.getString(artistCol) ?: "" else ""
                     val durationMs = if (durCol >= 0) cursor.getLong(durCol) else 0L
+                    val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                     val dateSec = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
 
                     val folder = if (bucketCol >= 0) {
@@ -619,6 +684,7 @@ class MainActivity : AppCompatActivity() {
                             artist = cleanedArtist,
                             folderName = folder,
                             durationMs = durationMs,
+                            sizeBytes = sizeBytes,
                             dateAddedSec = dateSec,
                             isVideo = isVideo
                         )
@@ -638,7 +704,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun sanitizeMediaTitle(input: String): String {
         var text = input.trim()
-        // Decode percent-encoded strings (sometimes double-encoded)
         repeat(2) {
             if (text.contains("%")) {
                 try {
@@ -648,15 +713,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        // Strip file extension if present
         text = text.replace(Regex("\\.(mp3|m4a|wav|ogg|flac|aac|opus|mp4|mkv|webm|3gp)$", RegexOption.IGNORE_CASE), "")
-        // Replace underscores and '+' with spaces
         text = text.replace('_', ' ').replace('+', ' ')
-        // Remove trailing incomplete percent sequences like %C
         text = text.replace(Regex("%[0-9A-Fa-f]{0,2}$"), "")
         text = text.replace(Regex("\\s+"), " ").trim()
 
-        // If still mostly percent-encoded hex or long random digits/IDs
         val isMostlyEncoded = text.count { it == '%' } >= 3
         val isOnlyDigitsOrCode = text.matches(Regex("^[0-9A-Za-z_-]{7,}$")) && !text.contains(" ")
         if (text.isBlank() || isMostlyEncoded || isOnlyDigitsOrCode) {
@@ -684,13 +745,13 @@ class MainActivity : AppCompatActivity() {
 
         when (currentTab) {
             TabMode.AUDIO -> {
-                displayedItems = filterItems(allAudio, query)
+                displayedItems = applySort(filterItems(allAudio, query))
                 tvCount.text = "${displayedItems.size} مقطع"
                 showItemsList(displayedItems, showBackRow = false)
             }
 
             TabMode.VIDEOS -> {
-                displayedItems = filterItems(allVideos, query)
+                displayedItems = applySort(filterItems(allVideos, query))
                 tvCount.text = "${displayedItems.size} فيديو"
                 showItemsList(displayedItems, showBackRow = false)
             }
@@ -700,7 +761,7 @@ class MainActivity : AppCompatActivity() {
                 if (activeFolder == null) {
                     val grouped = (allAudio + allVideos)
                         .groupBy { it.folderName }
-                        .map { (name, items) -> FolderGroup(name, items) }
+                        .map { (name, items) -> FolderGroup(name, applySort(items)) }
                         .sortedBy { it.name.lowercase(Locale.getDefault()) }
 
                     displayedFolders = if (query.isEmpty()) {
@@ -712,7 +773,7 @@ class MainActivity : AppCompatActivity() {
                     tvCount.text = "${displayedFolders.size} مجلد"
                     showFoldersList(displayedFolders)
                 } else {
-                    displayedItems = filterItems(activeFolder.items, query)
+                    displayedItems = applySort(filterItems(activeFolder.items, query))
                     tvCount.text = "${activeFolder.name} (${displayedItems.size})"
                     showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى المجلدات")
                 }
@@ -739,7 +800,7 @@ class MainActivity : AppCompatActivity() {
                     showPlaylistsMenu(playlistNamesDisplay)
                 } else {
                     val items = getItemsForPlaylistKey(customName)
-                    displayedItems = filterItems(items, query)
+                    displayedItems = applySort(filterItems(items, query))
                     tvCount.text = "$customName (${displayedItems.size})"
                     showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى القوائم")
                 }
@@ -747,7 +808,7 @@ class MainActivity : AppCompatActivity() {
 
             TabMode.FAVORITES -> {
                 val favs = (allAudio + allVideos).filter { isFavorite(it.uriString) }
-                displayedItems = filterItems(favs, query)
+                displayedItems = applySort(filterItems(favs, query))
                 tvCount.text = "${displayedItems.size} مفضلة"
                 showItemsList(displayedItems, showBackRow = false)
             }
@@ -781,10 +842,11 @@ class MainActivity : AppCompatActivity() {
         }
         for (item in items) {
             val favMark = if (isFavorite(item.uriString)) " ♥" else ""
+            val sizeText = formatSize(item.sizeBytes)
             rows.add(
                 RowEntry(
                     primary = "${item.cleanTitle}$favMark",
-                    secondary = "${item.artist} • ${item.folderName} • ${formatTime(item.durationMs)}"
+                    secondary = "${item.artist} • ${formatTime(item.durationMs)} • $sizeText"
                 )
             )
         }
@@ -1076,7 +1138,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshPlaybackUi() {
         val playing = playbackService?.isPlaying() == true
-        btnPlayPause.text = if (playing) "❚❚" else "▶"
+        btnPlayPause.setImageResource(if (playing) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play)
         updateProgressUi()
     }
 
@@ -1091,7 +1153,7 @@ class MainActivity : AppCompatActivity() {
             tvElapsed.text = formatTime(pos.toLong())
         }
         tvDuration.text = formatTime(dur.toLong())
-        btnPlayPause.text = if (svc.isPlaying()) "❚❚" else "▶"
+        btnPlayPause.setImageResource(if (svc.isPlaying()) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play)
     }
 
     private fun restoreSavedAudioSettings() {
@@ -1158,7 +1220,16 @@ class MainActivity : AppCompatActivity() {
         return String.format(Locale.US, "%02d:%02d", mins, secs)
     }
 
-    // Favorites & Playlists helpers
+    private fun formatSize(bytes: Long): String {
+        if (bytes <= 0L) return "0 MB"
+        val mb = bytes / (1024.0 * 1024.0)
+        return if (mb >= 1024.0) {
+            String.format(Locale.US, "%.2f GB", mb / 1024.0)
+        } else {
+            String.format(Locale.US, "%.1f MB", mb)
+        }
+    }
+
     private fun isFavorite(uri: String): Boolean {
         val set = prefs.getStringSet("favorites_set", emptySet()).orEmpty()
         return set.contains(uri)
