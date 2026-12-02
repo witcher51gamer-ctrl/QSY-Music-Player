@@ -404,7 +404,7 @@ class PlaybackService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val playPauseLabel = if (isPlaying()) "❚❚ إيقاف" else "▶ تشغيل"
+        val playPauseSymbol = if (isPlaying()) "❚❚" else "▶"
         val smallIconRes = resources.getIdentifier("ic_launcher", "mipmap", packageName)
             .takeIf { it != 0 } ?: android.R.drawable.ic_media_play
 
@@ -418,14 +418,10 @@ class PlaybackService : Service() {
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(android.R.drawable.ic_media_previous, "السابق", prevPendingIntent)
-            .addAction(
-                if (isPlaying()) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-                playPauseLabel,
-                playPausePendingIntent
-            )
-            .addAction(android.R.drawable.ic_media_next, "التالي", nextPendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إغلاق ×", stopDismissPendingIntent)
+            .addAction(0, "|◀", prevPendingIntent)
+            .addAction(0, playPauseSymbol, playPausePendingIntent)
+            .addAction(0, "▶|", nextPendingIntent)
+            .addAction(0, "✕", stopDismissPendingIntent)
 
         currentCoverBitmap?.let { builder.setLargeIcon(it) }
 
@@ -436,10 +432,10 @@ class PlaybackService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "تشغيل الموسيقى QSY",
+                "QSY Music",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "عناصر تحكم الصوت في الخلفية وشاشة القفل"
+                description = "عناصر تحكم الصوت"
                 setShowBadge(false)
             }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
