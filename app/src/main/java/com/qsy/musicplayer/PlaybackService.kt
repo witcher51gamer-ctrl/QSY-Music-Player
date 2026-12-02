@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.audiofx.BassBoost
 import android.media.audiofx.EnvironmentalReverb
@@ -16,8 +17,11 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
-import java.util.Locale
+import androidx.media.app.NotificationCompat.MediaStyle
 
 class PlaybackService : Service() {
 
@@ -25,12 +29,23 @@ class PlaybackService : Service() {
         fun getService(): PlaybackService = this@PlaybackService
     }
 
-    interface Listener {
-        fun onTrackChanged(track: MediaItemTrack?, index: Int)
-        fun onPlaybackStateChanged(isPlaying: Boolean)
-        fun onTrackCompleted()
-        fun onError(message: String)
-    }
+    private val binder = LocalBinder()
+    private var mediaPlayer: MediaPlayer? = null
+    private var mediaSession: MediaSessionCompat? = null
+
+    private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private var reverb: EnvironmentalReverb? = null
+
+    private var currentTitle: String = "QSY Music"
+    private var currentArtist: String = "ملف صوتي"
+    private var currentUriString: String? = null
+    private var currentCoverBitmap: Bitmap? = null
+
+    private var speed: Float = 1.0f
+    private var eqPresetIndex: Int = 0
+    private var depthStrength: Int = 0
+    private var isForegroundStarted: Boolean = false
 
     companion object {
         const val CHANNEL_ID = "qsy_music_playback_channel"
@@ -39,132 +54,167 @@ class PlaybackService : Service() {
         const val ACTION_PLAY_PAUSE = "com.qsy.musicplayer.ACTION_PLAY_PAUSE"
         const val ACTION_NEXT = "com.qsy.musicplayer.ACTION_NEXT"
         const val ACTION_PREV = "com.qsy.musicplayer.ACTION_PREV"
-        const val ACTION_STOP = "com.qsy.musicplayer.ACTION_STOP"
+        const val ACTION_STOP_DISMISS = "com.qsy.musicplayer.ACTION_STOP_DISMISS"
     }
 
-    private val binder = LocalBinder()
-    private var listener: Listener? = null
-
-    private var mediaPlayer: MediaPlayer? = null
-    private var bassBoost: BassBoost? = null
-    private var reverb: EnvironmentalReverb? = null
-    private var equalizer: Equalizer? = null
-
-    var currentTrack: MediaItemTrack? = null
-        private set
-    var currentIndex: Int = -1
-        private set
-    var currentCover: Bitmap? = null
-        private set
-
-    var speed: Float = 1.0f
-        private set
-    var depthProgress: Int = 0
-        private set
-    var eqPresetIndex: Int = 0
-        private set
-    var eqPresetName: String = "عادي"
-        private set
-    var isLoopingTrack: Boolean = false
-        private set
-
-    fun setListener(l: Listener?) {
-        listener = l
-    }
+    var onStateChanged: (() -> Unit)? = null
+    var onTrackEnded: (() -> Unit)? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        initMediaSession()
+    }
+
+    private fun initMediaSession() {
+        mediaSession = MediaSessionCompat(this, "QSYMusicSession").apply {
+            setCallback(object : MediaSessionCompat.Callback() {
+                override fun onPlay() {
+                    resumePlayback()
+                }
+
+                override fun onPause() {
+                    pausePlayback()
+                }
+
+                override fun onSkipToNext() {
+                    sendBroadcast(Intent(ACTION_NEXT).setPackage(packageName))
+                }
+
+                override fun onSkipToPrevious() {
+                    sendBroadcast(Intent(ACTION_PREV).setPackage(packageName))
+                }
+
+                override fun onStop() {
+                    stopAndDismissNotification()
+                }
+            })
+            isActive = true
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_PLAY_PAUSE -> togglePlayPause()
-            ACTION_NEXT -> listener?.onTrackCompleted()
-            ACTION_PREV -> {
-                if (currentPositionMs() > 3000) {
-                    seekTo(0)
-                } else {
-                    listener?.onTrackCompleted()
-                }
+            ACTION_PLAY_PAUSE -> {
+                if (isPlaying()) pausePlayback() else resumePlayback()
             }
-            ACTION_STOP -> stopPlaybackAndService()
+            ACTION_NEXT -> {
+                sendBroadcast(Intent(ACTION_NEXT).setPackage(packageName))
+            }
+            ACTION_PREV -> {
+                sendBroadcast(Intent(ACTION_PREV).setPackage(packageName))
+            }
+            ACTION_STOP_DISMISS -> {
+                stopAndDismissNotification()
+            }
         }
         return START_NOT_STICKY
     }
 
-    fun playTrack(
-        track: MediaItemTrack,
-        index: Int,
-        cover: Bitmap?,
-        startPositionMs: Int = 0
+    fun playUri(
+        context: Context,
+        uriString: String,
+        title: String,
+        artist: String = "ملف صوتي",
+        cover: Bitmap? = null
     ) {
-        currentTrack = track
-        currentIndex = index
-        currentCover = cover
+        currentUriString = uriString
+        currentTitle = title.ifBlank { "مقطع صوتي" }
+        currentArtist = artist.ifBlank { "ملف صوتي" }
+        currentCoverBitmap = cover
+
+        releasePlayerOnly()
 
         try {
-            releaseEffects()
-            mediaPlayer?.release()
-            mediaPlayer = null
-
             val mp = MediaPlayer().apply {
-                setDataSource(applicationContext, track.uri)
-                prepare()
-                isLooping = isLoopingTrack
-                if (startPositionMs > 0 && startPositionMs < duration) {
-                    seekTo(startPositionMs)
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(context, Uri.parse(uriString))
+                setOnPreparedListener { player ->
+                    setupAudioEffects(player.audioSessionId)
+                    applyPlaybackSpeed(speed)
+                    player.start()
+                    updateMediaSessionState()
+                    showOrUpdateNotification()
+                    onStateChanged?.invoke()
                 }
-                setupEffects(audioSessionId)
-                applySpeedInternal(this, speed)
-                start()
                 setOnCompletionListener {
-                    listener?.onPlaybackStateChanged(false)
-                    if (!isLoopingTrack) {
-                        listener?.onTrackCompleted()
-                    }
+                    updateMediaSessionState()
+                    onStateChanged?.invoke()
+                    onTrackEnded?.invoke()
                 }
+                setOnErrorListener { _, _, _ ->
+                    updateMediaSessionState()
+                    showOrUpdateNotification()
+                    onStateChanged?.invoke()
+                    true
+                }
+                prepareAsync()
             }
-
             mediaPlayer = mp
-            startForegroundSafely(buildNotification())
-            listener?.onTrackChanged(track, index)
-            listener?.onPlaybackStateChanged(true)
         } catch (_: Exception) {
-            listener?.onError("تعذر تشغيل هذا الملف")
+            onStateChanged?.invoke()
         }
     }
 
-    fun togglePlayPause() {
+    fun resumePlayback() {
         val mp = mediaPlayer ?: return
         try {
-            if (mp.isPlaying) {
-                mp.pause()
-                listener?.onPlaybackStateChanged(false)
-                updateNotificationSafely()
-            } else {
-                applySpeedInternal(mp, speed)
+            if (!mp.isPlaying) {
+                applyPlaybackSpeed(speed)
                 mp.start()
-                listener?.onPlaybackStateChanged(true)
-                startForegroundSafely(buildNotification())
+                updateMediaSessionState()
+                showOrUpdateNotification()
+                onStateChanged?.invoke()
             }
         } catch (_: Exception) {
         }
     }
 
     fun pausePlayback() {
+        val mp = mediaPlayer ?: return
         try {
-            mediaPlayer?.let {
-                if (it.isPlaying) {
-                    it.pause()
-                    listener?.onPlaybackStateChanged(false)
-                    updateNotificationSafely()
-                }
+            if (mp.isPlaying) {
+                mp.pause()
+                updateMediaSessionState()
+                showOrUpdateNotification()
+                onStateChanged?.invoke()
             }
         } catch (_: Exception) {
         }
+    }
+
+    fun stopAndDismissNotification() {
+        try {
+            mediaPlayer?.let {
+                if (it.isPlaying) it.stop()
+            }
+        } catch (_: Exception) {
+        }
+        releasePlayerOnly()
+        releaseEffects()
+
+        mediaSession?.isActive = false
+        updateMediaSessionState()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        isForegroundStarted = false
+
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIFICATION_ID)
+        onStateChanged?.invoke()
+        stopSelf()
     }
 
     fun isPlaying(): Boolean {
@@ -175,7 +225,7 @@ class PlaybackService : Service() {
         }
     }
 
-    fun currentPositionMs(): Int {
+    fun getCurrentPosition(): Int {
         return try {
             mediaPlayer?.currentPosition ?: 0
         } catch (_: Exception) {
@@ -183,51 +233,42 @@ class PlaybackService : Service() {
         }
     }
 
-    fun durationMs(): Int {
+    fun getDuration(): Int {
         return try {
-            (mediaPlayer?.duration ?: 0).coerceAtLeast(1)
+            mediaPlayer?.duration ?: 0
         } catch (_: Exception) {
-            1
+            0
         }
     }
 
-    fun seekTo(posMs: Int) {
+    fun seekTo(positionMs: Int) {
         try {
-            mediaPlayer?.seekTo(posMs.coerceAtLeast(0))
-        } catch (_: Exception) {
-        }
-    }
-
-    fun seekBy(deltaMs: Int) {
-        val mp = mediaPlayer ?: return
-        try {
-            val target = (mp.currentPosition + deltaMs).coerceIn(0, mp.duration.coerceAtLeast(0))
-            mp.seekTo(target)
-        } catch (_: Exception) {
-        }
-    }
-
-    fun setLoopingTrack(loop: Boolean) {
-        isLoopingTrack = loop
-        try {
-            mediaPlayer?.isLooping = loop
+            mediaPlayer?.seekTo(positionMs.coerceAtLeast(0))
+            updateMediaSessionState()
+            onStateChanged?.invoke()
         } catch (_: Exception) {
         }
     }
 
     fun setPlaybackSpeed(newSpeed: Float) {
         speed = newSpeed.coerceIn(0.5f, 2.0f)
-        mediaPlayer?.let { applySpeedInternal(it, speed) }
+        applyPlaybackSpeed(speed)
+        updateMediaSessionState()
     }
 
-    private fun applySpeedInternal(mp: MediaPlayer, targetSpeed: Float) {
+    fun getPlaybackSpeed(): Float = speed
+
+    private fun applyPlaybackSpeed(targetSpeed: Float) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
+                val mp = mediaPlayer ?: return
                 val wasPlaying = mp.isPlaying
-                val params = mp.playbackParams
-                params.speed = targetSpeed
+                val params = mp.playbackParams.apply {
+                    pitch = 1.0f
+                    setSpeed(targetSpeed)
+                }
                 mp.playbackParams = params
-                if (!wasPlaying) {
+                if (!wasPlaying && mp.isPlaying) {
                     mp.pause()
                 }
             } catch (_: Exception) {
@@ -235,233 +276,275 @@ class PlaybackService : Service() {
         }
     }
 
-    fun setSoundDepth(progress: Int) {
-        depthProgress = progress.coerceIn(0, 1000)
-        applySoundDepthInternal()
+    fun setEqPreset(presetIndex: Int) {
+        eqPresetIndex = presetIndex
+        try {
+            equalizer?.let { eq ->
+                val numPresets = eq.numberOfPresets.toInt()
+                if (numPresets > 0) {
+                    val safeIndex = presetIndex.mod(numPresets)
+                    eq.usePreset(safeIndex.toShort())
+                }
+            }
+        } catch (_: Exception) {
+        }
     }
 
-    fun cycleEqPreset(): String {
-        val eq = equalizer
-        if (eq == null) {
-            eqPresetIndex = (eqPresetIndex + 1) % 3
-            eqPresetName = when (eqPresetIndex) {
-                0 -> "عادي"
-                1 -> "بيس"
-                else -> "صوت نقي"
-            }
-            return eqPresetName
-        }
-
+    fun getEqPresetName(): String {
         return try {
-            val count = eq.numberOfPresets.toInt().coerceAtLeast(1)
-            eqPresetIndex = (eqPresetIndex + 1) % count
-            eq.usePreset(eqPresetIndex.toShort())
-            eq.enabled = true
-            val rawName = eq.getPresetName(eqPresetIndex.toShort()).orEmpty().trim()
-            eqPresetName = if (rawName.isNotEmpty()) rawName else "وضع ${eqPresetIndex + 1}"
-            eqPresetName
+            val eq = equalizer ?: return "عادي"
+            if (eq.numberOfPresets > 0) {
+                val idx = eqPresetIndex.mod(eq.numberOfPresets.toInt()).toShort()
+                eq.getPresetName(idx) ?: "عادي"
+            } else {
+                "عادي"
+            }
         } catch (_: Exception) {
             "عادي"
         }
     }
 
-    fun applySavedEqPreset(savedIndex: Int) {
-        val eq = equalizer ?: return
+    fun setDepth(strength0To1000: Int) {
+        depthStrength = strength0To1000.coerceIn(0, 1000)
         try {
-            val count = eq.numberOfPresets.toInt().coerceAtLeast(1)
-            val idx = savedIndex.coerceIn(0, count - 1)
-            eqPresetIndex = idx
-            eq.usePreset(idx.toShort())
-            eq.enabled = idx > 0
-            val rawName = eq.getPresetName(idx.toShort()).orEmpty().trim()
-            if (rawName.isNotEmpty()) {
-                eqPresetName = rawName
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun setupEffects(sessionId: Int) {
-        try {
-            bassBoost = BassBoost(0, sessionId)
-        } catch (_: Exception) {
-            bassBoost = null
-        }
-
-        try {
-            reverb = EnvironmentalReverb(0, sessionId)
-        } catch (_: Exception) {
-            reverb = null
-        }
-
-        try {
-            equalizer = Equalizer(0, sessionId).apply {
-                enabled = eqPresetIndex > 0
-                if (numberOfPresets > 0) {
-                    val safeIdx = eqPresetIndex.toInt().coerceIn(0, numberOfPresets - 1)
-                    usePreset(safeIdx.toShort())
+            bassBoost?.let { bb ->
+                if (bb.strengthSupported) {
+                    bb.setStrength(depthStrength.toShort())
                 }
             }
+            reverb?.let { rv ->
+                val decay = ((depthStrength / 1000f) * 2400f).toInt()
+                val room = ((depthStrength / 1000f) * -1200f).toInt()
+                rv.decayTime = decay
+                rv.roomLevel = room
+            }
         } catch (_: Exception) {
-            equalizer = null
         }
-
-        applySoundDepthInternal()
     }
 
-    private fun applySoundDepthInternal() {
-        val enabled = depthProgress > 0
+    fun getDepth(): Int = depthStrength
+
+    private fun setupAudioEffects(audioSessionId: Int) {
+        releaseEffects()
+        if (audioSessionId == 0) return
+
         try {
-            bassBoost?.apply {
-                this.enabled = enabled
-                setStrength(depthProgress.toShort().coerceIn(0, 1000))
+            equalizer = Equalizer(0, audioSessionId).apply {
+                enabled = true
+            }
+            setEqPreset(eqPresetIndex)
+        } catch (_: Exception) {
+        }
+
+        try {
+            bassBoost = BassBoost(0, audioSessionId).apply {
+                enabled = true
             }
         } catch (_: Exception) {
         }
 
         try {
-            reverb?.apply {
-                this.enabled = enabled
-                val level = (-3500 + (depthProgress * 2200) / 1000).toShort()
-                reverbLevel = level
-                decayTime = (600 + (depthProgress * 1400) / 1000)
+            reverb = EnvironmentalReverb(0, audioSessionId).apply {
+                enabled = true
             }
         } catch (_: Exception) {
         }
+
+        setDepth(depthStrength)
     }
 
     private fun releaseEffects() {
-        try { bassBoost?.release() } catch (_: Exception) {}
-        try { reverb?.release() } catch (_: Exception) {}
-        try { equalizer?.release() } catch (_: Exception) {}
-        bassBoost = null
-        reverb = null
+        try {
+            equalizer?.release()
+        } catch (_: Exception) {
+        }
         equalizer = null
+
+        try {
+            bassBoost?.release()
+        } catch (_: Exception) {
+        }
+        bassBoost = null
+
+        try {
+            reverb?.release()
+        } catch (_: Exception) {
+        }
+        reverb = null
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try {
-                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "QSY Music Playback",
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "تشغيل المقاطع والصوت في الخلفية"
-                    setShowBadge(false)
-                }
-                manager.createNotificationChannel(channel)
-            } catch (_: Exception) {
+    private fun releasePlayerOnly() {
+        try {
+            mediaPlayer?.reset()
+            mediaPlayer?.release()
+        } catch (_: Exception) {
+        }
+        mediaPlayer = null
+    }
+
+    private fun updateMediaSessionState() {
+        val playing = isPlaying()
+        val pos = getCurrentPosition().toLong()
+        val state = if (playing) {
+            PlaybackStateCompat.STATE_PLAYING
+        } else if (mediaPlayer != null) {
+            PlaybackStateCompat.STATE_PAUSED
+        } else {
+            PlaybackStateCompat.STATE_STOPPED
+        }
+
+        val actions = PlaybackStateCompat.ACTION_PLAY or
+            PlaybackStateCompat.ACTION_PAUSE or
+            PlaybackStateCompat.ACTION_PLAY_PAUSE or
+            PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+            PlaybackStateCompat.ACTION_STOP
+
+        mediaSession?.setPlaybackState(
+            PlaybackStateCompat.Builder()
+                .setActions(actions)
+                .setState(state, pos, if (playing) speed else 0f)
+                .build()
+        )
+
+        val metaBuilder = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, getDuration().toLong())
+
+        currentCoverBitmap?.let {
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
+        }
+
+        mediaSession?.setMetadata(metaBuilder.build())
+    }
+
+    private fun showOrUpdateNotification() {
+        val notification = buildNotification()
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        if (isPlaying()) {
+            if (!isForegroundStarted) {
+                startForeground(NOTIFICATION_ID, notification)
+                isForegroundStarted = true
+            } else {
+                nm.notify(NOTIFICATION_ID, notification)
             }
-        }
-    }
-
-    private fun pendingActivityIntent(): PendingIntent {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         } else {
-            PendingIntent.FLAG_UPDATE_CURRENT
+            if (isForegroundStarted) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_DETACH)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(false)
+                }
+                isForegroundStarted = false
+            }
+            nm.notify(NOTIFICATION_ID, notification)
         }
-        return PendingIntent.getActivity(this, 0, intent, flags)
-    }
-
-    private fun serviceActionIntent(action: String, requestCode: Int): PendingIntent {
-        val intent = Intent(this, PlaybackService::class.java).apply {
-            this.action = action
-        }
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        } else {
-            PendingIntent.FLAG_UPDATE_CURRENT
-        }
-        return PendingIntent.getService(this, requestCode, intent, flags)
     }
 
     private fun buildNotification(): Notification {
-        val title = currentTrack?.title ?: "QSY Music"
-        val sub = currentTrack?.subtitle ?: "مشغل صوتي"
-        val playing = isPlaying()
-        val playPauseLabel = if (playing) "إيقاف" else "تشغيل"
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val prevPendingIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, PlaybackService::class.java).setAction(ACTION_PREV),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val playPausePendingIntent = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, PlaybackService::class.java).setAction(ACTION_PLAY_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val nextPendingIntent = PendingIntent.getService(
+            this,
+            3,
+            Intent(this, PlaybackService::class.java).setAction(ACTION_NEXT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopDismissPendingIntent = PendingIntent.getService(
+            this,
+            4,
+            Intent(this, PlaybackService::class.java).setAction(ACTION_STOP_DISMISS),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val playPauseLabel = if (isPlaying()) "❚❚ إيقاف" else "▶ تشغيل"
+        val smallIconRes = resources.getIdentifier("ic_launcher", "mipmap", packageName)
+            .takeIf { it != 0 } ?: android.R.drawable.ic_media_play
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(title)
-            .setContentText(sub)
-            .setContentIntent(pendingActivityIntent())
-            .setOngoing(playing)
+            .setContentTitle(currentTitle)
+            .setContentText(currentArtist)
+            .setSmallIcon(smallIconRes)
+            .setContentIntent(contentPendingIntent)
+            .setDeleteIntent(stopDismissPendingIntent)
+            .setOngoing(isPlaying())
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(0, "السابق", serviceActionIntent(ACTION_PREV, 11))
-            .addAction(0, playPauseLabel, serviceActionIntent(ACTION_PLAY_PAUSE, 12))
-            .addAction(0, "التالي", serviceActionIntent(ACTION_NEXT, 13))
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(android.R.drawable.ic_media_previous, "السابق", prevPendingIntent)
+            .addAction(
+                if (isPlaying()) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                playPauseLabel,
+                playPausePendingIntent
+            )
+            .addAction(android.R.drawable.ic_media_next, "التالي", nextPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إغلاق ×", stopDismissPendingIntent)
 
-        currentCover?.let { bmp ->
-            try {
-                builder.setLargeIcon(bmp)
-            } catch (_: Exception) {
-            }
+        currentCoverBitmap?.let { builder.setLargeIcon(it) }
+
+        mediaSession?.let { session ->
+            builder.setStyle(
+                MediaStyle()
+                    .setMediaSession(session.sessionToken)
+                    .setShowActionsInCompactView(0, 1, 3)
+            )
         }
 
         return builder.build()
     }
 
-    private fun startForegroundSafely(notification: Notification) {
-        try {
-            startForeground(NOTIFICATION_ID, notification)
-        } catch (_: Exception) {
-            updateNotificationSafely()
-        }
-    }
-
-    private fun updateNotificationSafely() {
-        try {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.notify(NOTIFICATION_ID, buildNotification())
-        } catch (_: Exception) {
-        }
-    }
-
-    fun stopPlaybackAndService() {
-        try {
-            mediaPlayer?.stop()
-        } catch (_: Exception) {
-        }
-        try {
-            mediaPlayer?.release()
-        } catch (_: Exception) {
-        }
-        mediaPlayer = null
-        releaseEffects()
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                @Suppress("DEPRECATION")
-                stopForeground(true)
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "تشغيل الموسيقى QSY",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "عناصر تحكم الصوت في الخلفية وشاشة القفل"
+                setShowBadge(false)
             }
-        } catch (_: Exception) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(channel)
         }
-        stopSelf()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (!isPlaying()) {
+            stopAndDismissNotification()
+        }
     }
 
     override fun onDestroy() {
-        releaseEffects()
-        try {
-            mediaPlayer?.release()
-        } catch (_: Exception) {
-        }
-        mediaPlayer = null
+        stopAndDismissNotification()
+        mediaSession?.release()
+        mediaSession = null
         super.onDestroy()
-    }
-
-    fun formatTime(ms: Int): String {
-        val totalSec = (ms / 1000).coerceAtLeast(0)
-        val mins = totalSec / 60
-        val secs = totalSec % 60
-        return String.format(Locale.US, "%02d:%02d", mins, secs)
     }
 }
