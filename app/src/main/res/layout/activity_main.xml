@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0B0A09"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <!-- شريط علوي (إعدادات الصوت، اسم المشغل، طاقة/إغلاق) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingBottom="10dp">
+
+            <ImageButton
+                android:id="@+id/btnAudioFx"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="#1A1816"
+                android:src="@android:drawable/ic_menu_preferences"
+                app:tint="#E59A24" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="QSY Player"
+                android:textColor="#E59A24"
+                android:textSize="20sp"
+                android:textStyle="italic|bold"
+                android:gravity="center" />
+
+            <ImageButton
+                android:id="@+id/btnExit"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="#1A1816"
+                android:src="@android:drawable/ic_lock_power_off"
+                app:tint="#E59A24" />
+        </LinearLayout>
+
+        <!-- إطار الكاسيت / الغلاف الكلاسيكي بمسامير في الزوايا -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="#171513"
+            app:cardCornerRadius="20dp"
+            app:strokeColor="#38322C"
+            app:strokeWidth="1.5dp">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:padding="10dp">
+
+                <!-- شاشة الكاسيت الداخلية -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_margin="12dp"
+                    app:cardBackgroundColor="#5B7DA6"
+                    app:cardCornerRadius="12dp"
+                    app:strokeColor="#2A394C"
+                    app:strokeWidth="2dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="vertical"
+                        android:gravity="center"
+                        android:padding="12dp">
+
+                        <!-- جسم الكاسيت -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="110dp"
+                            android:background="#FFFFFF"
+                            android:orientation="horizontal"
+                            android:gravity="center"
+                            android:paddingHorizontal="20dp">
+
+                            <View
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:background="#4E6E94" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="14dp"
+                                android:layout_weight="1"
+                                android:layout_marginHorizontal="12dp"
+                                android:background="#5B7DA6" />
+
+                            <View
+                                android:layout_width="34dp"
+                                android:layout_height="34dp"
+                                android:background="#4E6E94" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="HI-FI ANALOG DSP"
+                            android:textColor="#E9F2FC"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:letterSpacing="0.12"
+                            android:layout_marginTop="8dp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- مسامير الزوايا الأربع -->
+                <View android:layout_width="10dp" android:layout_height="10dp" android:layout_gravity="top|start" android:background="#5A534B" />
+                <View android:layout_width="10dp" android:layout_height="10dp" android:layout_gravity="top|end" android:background="#5A534B" />
+                <View android:layout_width="10dp" android:layout_height="10dp" android:layout_gravity="bottom|start" android:background="#5A534B" />
+                <View android:layout_width="10dp" android:layout_height="10dp" android:layout_gravity="bottom|end" android:background="#5A534B" />
+            </FrameLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- قسم القرص الدائري للصوت + بطاقة اسم المقطع -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="14dp">
+
+            <!-- قرص مستوى الصوت -->
+            <LinearLayout
+                android:layout_width="86dp"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    app:cardCornerRadius="32dp"
+                    app:cardBackgroundColor="#141312
