@@ -271,10 +271,10 @@ class PlaybackService : Service() {
                 }
             }
             reverb?.let { rv ->
-                val decay = ((depthStrength / 1000f) * 2400f).toInt().coerceIn(0, Short.MAX_VALUE.toInt())
-                val room = ((depthStrength / 1000f) * -1200f).toInt().coerceIn(Short.MIN_VALUE.toInt(), 0)
-                rv.decayTime = decay.toShort()
-                rv.roomLevel = room.toShort()
+                val decay = ((depthStrength / 1000f) * 2400f).toInt().coerceIn(0, 2400)
+                val room = ((depthStrength / 1000f) * -1200f).toInt().coerceIn(-1200, 0)
+                rv.decayTime = decay
+                rv.roomLevel = room
             }
         } catch (_: Exception) {
         }
