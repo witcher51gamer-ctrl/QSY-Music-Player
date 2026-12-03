@@ -8,6 +8,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.audiofx.BassBoost
@@ -17,7 +23,11 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
+import androidx.media.app.NotificationCompat.MediaStyle
 
 class PlaybackService : Service() {
 
@@ -29,6 +39,7 @@ class PlaybackService : Service() {
     private val prefs by lazy { getSharedPreferences("qsy_music_prefs", Context.MODE_PRIVATE) }
 
     private var mediaPlayer: MediaPlayer? = null
+    private var mediaSession: MediaSessionCompat? = null
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -46,7 +57,7 @@ class PlaybackService : Service() {
     private var isForegroundStarted: Boolean = false
 
     companion object {
-        const val CHANNEL_ID = "qsy_music_playback_channel"
+        const val CHANNEL_ID = "qsy_music_media_channel_v2"
         const val NOTIFICATION_ID = 1001
 
         const val ACTION_PLAY_PAUSE = "com.qsy.musicplayer.ACTION_PLAY_PAUSE"
@@ -61,6 +72,7 @@ class PlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        setupMediaSession()
         restoreLastMetadata()
     }
 
@@ -83,6 +95,71 @@ class PlaybackService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun setupMediaSession() {
+        mediaSession = MediaSessionCompat(this, "QsyMusicMediaSession").apply {
+            setCallback(object : MediaSessionCompat.Callback() {
+                override fun onPlay() {
+                    resumeOrPrepareLast()
+                }
+
+                override fun onPause() {
+                    pausePlayback()
+                }
+
+                override fun onSkipToNext() {
+                    sendBroadcast(Intent(ACTION_NEXT).setPackage(packageName))
+                }
+
+                override fun onSkipToPrevious() {
+                    sendBroadcast(Intent(ACTION_PREV).setPackage(packageName))
+                }
+
+                override fun onStop() {
+                    saveCurrentPosition()
+                    stopAndDismissNotification()
+                }
+
+                override fun onSeekTo(pos: Long) {
+                    seekTo(pos.toInt())
+                }
+            })
+            isActive = true
+        }
+        updateMediaSessionState()
+    }
+
+    private fun updateMediaSessionState() {
+        val state = if (isPlaying()) {
+            PlaybackStateCompat.STATE_PLAYING
+        } else {
+            PlaybackStateCompat.STATE_PAUSED
+        }
+        val pos = getCurrentPosition().toLong().coerceAtLeast(0L)
+        val playbackState = PlaybackStateCompat.Builder()
+            .setActions(
+                PlaybackStateCompat.ACTION_PLAY or
+                    PlaybackStateCompat.ACTION_PAUSE or
+                    PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                    PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                    PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                    PlaybackStateCompat.ACTION_STOP or
+                    PlaybackStateCompat.ACTION_SEEK_TO
+            )
+            .setState(state, pos, if (isPlaying()) speed else 0f)
+            .build()
+        mediaSession?.setPlaybackState(playbackState)
+
+        val dur = getDuration().toLong().coerceAtLeast(0L)
+        val metaBuilder = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist)
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, dur)
+        currentCoverBitmap?.let {
+            metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, roundBitmapCorners(it, 28f))
+        }
+        mediaSession?.setMetadata(metaBuilder.build())
     }
 
     private fun restoreLastMetadata() {
@@ -147,17 +224,20 @@ class PlaybackService : Service() {
                         player.seekTo(pendingSeekPosition)
                     }
                     player.start()
+                    updateMediaSessionState()
                     showOrUpdateNotification()
                     onStateChanged?.invoke()
                 }
                 setOnCompletionListener {
                     prefs.edit().putInt("last_position_ms", 0).apply()
                     pendingSeekPosition = 0
+                    updateMediaSessionState()
                     showOrUpdateNotification()
                     onStateChanged?.invoke()
                     onTrackEnded?.invoke()
                 }
                 setOnErrorListener { _, _, _ ->
+                    updateMediaSessionState()
                     showOrUpdateNotification()
                     onStateChanged?.invoke()
                     true
@@ -177,6 +257,7 @@ class PlaybackService : Service() {
                 if (!mp.isPlaying) {
                     applyPlaybackSpeed(speed)
                     mp.start()
+                    updateMediaSessionState()
                     showOrUpdateNotification()
                     onStateChanged?.invoke()
                 }
@@ -202,6 +283,7 @@ class PlaybackService : Service() {
             if (mp.isPlaying) {
                 mp.pause()
                 saveCurrentPosition()
+                updateMediaSessionState()
                 showOrUpdateNotification()
                 onStateChanged?.invoke()
             }
@@ -219,6 +301,9 @@ class PlaybackService : Service() {
         }
         releasePlayerOnly()
         releaseEffects()
+
+        mediaSession?.isActive = false
+        updateMediaSessionState()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -265,6 +350,7 @@ class PlaybackService : Service() {
         prefs.edit().putInt("last_position_ms", target).apply()
         try {
             mediaPlayer?.seekTo(target)
+            updateMediaSessionState()
             onStateChanged?.invoke()
         } catch (_: Exception) {
         }
@@ -401,6 +487,18 @@ class PlaybackService : Service() {
         mediaPlayer = null
     }
 
+    private fun roundBitmapCorners(src: Bitmap, radiusPx: Float): Bitmap {
+        val output = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rect = Rect(0, 0, src.width, src.height)
+        val rectF = RectF(rect)
+        canvas.drawRoundRect(rectF, radiusPx, radiusPx, paint)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(src, rect, rect, paint)
+        return output
+    }
+
     private fun showOrUpdateNotification() {
         val notification = buildNotification()
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -466,9 +564,12 @@ class PlaybackService : Service() {
         )
 
         val playPauseIcon = if (isPlaying()) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play
-        val playPauseLabel = if (isPlaying()) "إيقاف" else "تشغيل"
         val smallIconRes = resources.getIdentifier("ic_launcher", "mipmap", packageName)
             .takeIf { it != 0 } ?: android.R.drawable.ic_media_play
+
+        val mediaStyle = MediaStyle()
+            .setShowActionsInCompactView(0, 1, 2)
+        mediaSession?.sessionToken?.let { mediaStyle.setMediaSession(it) }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(currentTitle)
@@ -480,13 +581,18 @@ class PlaybackService : Service() {
             .setOngoing(isPlaying())
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(R.drawable.ic_qsy_prev, "السابق", prevPendingIntent)
-            .addAction(playPauseIcon, playPauseLabel, playPausePendingIntent)
-            .addAction(R.drawable.ic_qsy_next, "التالي", nextPendingIntent)
-            .addAction(R.drawable.ic_qsy_close, "إغلاق", stopDismissPendingIntent)
+            .setStyle(mediaStyle)
+            .addAction(R.drawable.ic_qsy_prev, "", prevPendingIntent)
+            .addAction(playPauseIcon, "", playPausePendingIntent)
+            .addAction(R.drawable.ic_qsy_next, "", nextPendingIntent)
+            .addAction(R.drawable.ic_qsy_close, "", stopDismissPendingIntent)
 
-        currentCoverBitmap?.let { builder.setLargeIcon(it) }
+        currentCoverBitmap?.let {
+            builder.setLargeIcon(roundBitmapCorners(it, 28f))
+        }
 
         return builder.build()
     }
@@ -498,8 +604,10 @@ class PlaybackService : Service() {
                 "Q&R Music",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "عناصر تحكم الصوت"
+                description = "مشغل صوت الوسائط"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
             }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(channel)
@@ -516,6 +624,9 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         saveCurrentPosition()
+        mediaSession?.isActive = false
+        mediaSession?.release()
+        mediaSession = null
         stopAndDismissNotification()
         super.onDestroy()
     }
