@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -390,8 +389,8 @@ class PlaybackService : Service() {
         }
         try {
             reverb?.enabled = depthStrength > 0
-            val wetMix = ((-2500 + ((depthStrength / 1000f) * 2000f)).toInt()).toShort()
-            reverb?.wetLevel = wetMix
+            val wetMix = (-2500 + ((depthStrength / 1000f) * 2000f)).toInt().toShort()
+            reverb?.wetMixLevel = wetMix
         } catch (_: Exception) {
         }
     }
