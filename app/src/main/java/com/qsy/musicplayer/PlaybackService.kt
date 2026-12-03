@@ -17,9 +17,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
-import android.support.v4.media.session.MediaSessionCompat
 import androidx.core.app.NotificationCompat
-import androidx.media.app.NotificationCompat.MediaStyle
 
 class PlaybackService : Service() {
 
@@ -31,7 +29,6 @@ class PlaybackService : Service() {
     private val prefs by lazy { getSharedPreferences("qsy_music_prefs", Context.MODE_PRIVATE) }
 
     private var mediaPlayer: MediaPlayer? = null
-    private var mediaSession: MediaSessionCompat? = null
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -64,7 +61,6 @@ class PlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        setupMediaSession()
         restoreLastMetadata()
     }
 
@@ -87,38 +83,6 @@ class PlaybackService : Service() {
             }
         }
         return START_NOT_STICKY
-    }
-
-    private fun setupMediaSession() {
-        mediaSession = MediaSessionCompat(this, "QsyMediaSession").apply {
-            setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() {
-                    resumeOrPrepareLast()
-                }
-
-                override fun onPause() {
-                    pausePlayback()
-                }
-
-                override fun onSkipToNext() {
-                    sendBroadcast(Intent(ACTION_NEXT).setPackage(packageName))
-                }
-
-                override fun onSkipToPrevious() {
-                    sendBroadcast(Intent(ACTION_PREV).setPackage(packageName))
-                }
-
-                override fun onStop() {
-                    saveCurrentPosition()
-                    stopAndDismissNotification()
-                }
-
-                override fun onSeekTo(pos: Long) {
-                    seekTo(pos.toInt())
-                }
-            })
-            isActive = true
-        }
     }
 
     private fun restoreLastMetadata() {
@@ -506,10 +470,6 @@ class PlaybackService : Service() {
         val smallIconRes = resources.getIdentifier("ic_launcher", "mipmap", packageName)
             .takeIf { it != 0 } ?: android.R.drawable.ic_media_play
 
-        val mediaStyle = MediaStyle()
-            .setShowActionsInCompactView(0, 1, 2)
-        mediaSession?.sessionToken?.let { mediaStyle.setMediaSession(it) }
-
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(currentTitle)
             .setContentText(currentArtist)
@@ -521,7 +481,6 @@ class PlaybackService : Service() {
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setStyle(mediaStyle)
             .addAction(R.drawable.ic_qsy_prev, "السابق", prevPendingIntent)
             .addAction(playPauseIcon, playPauseLabel, playPausePendingIntent)
             .addAction(R.drawable.ic_qsy_next, "التالي", nextPendingIntent)
@@ -557,8 +516,6 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         saveCurrentPosition()
-        mediaSession?.release()
-        mediaSession = null
         stopAndDismissNotification()
         super.onDestroy()
     }
