@@ -389,8 +389,8 @@ class PlaybackService : Service() {
         }
         try {
             reverb?.enabled = depthStrength > 0
-            val wetMix = (-2500 + ((depthStrength / 1000f) * 2000f)).toInt().toShort()
-            reverb?.wetMixLevel = wetMix
+            val level = (-2500 + ((depthStrength / 1000f) * 2500f)).toInt().toShort()
+            reverb?.reverbLevel = level
         } catch (_: Exception) {
         }
     }
