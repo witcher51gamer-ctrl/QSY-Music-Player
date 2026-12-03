@@ -80,12 +80,12 @@ enum class RepeatMode {
 
 enum class SortMode(val label: String) {
     DATE_DESC("الأحدث إضافة"),
-    NAME_ASC("الاسم (أ ← ي)"),
-    NAME_DESC("الاسم (ي ← أ)"),
-    SIZE_DESC("الحجم (الأكبر ← الأصغر)"),
-    SIZE_ASC("الحجم (الأصغر ← الأكبر)"),
-    DURATION_DESC("المدة (الأطول ← الأقصر)"),
-    DURATION_ASC("المدة (الأقصر ← الأطول)")
+    NAME_ASC("الاسم (أ - ي)"),
+    NAME_DESC("الاسم (ي - أ)"),
+    SIZE_DESC("الحجم (الأكبر - الأصغر)"),
+    SIZE_ASC("الحجم (الأصغر - الأكبر)"),
+    DURATION_DESC("المدة (الأطول - الأقصر)"),
+    DURATION_ASC("المدة (الأقصر - الأطول)")
 }
 
 class MainActivity : AppCompatActivity() {
@@ -764,7 +764,7 @@ class MainActivity : AppCompatActivity() {
         if (isDarkTheme) {
             rootLayout.setBackgroundColor(Color.parseColor("#08080B"))
             tvAppTitle.setTextColor(Color.WHITE)
-            btnThemeToggle.text = "☾ داكن"
+            btnThemeToggle.text = "داكن"
             etSearch.setTextColor(Color.WHITE)
             etSearch.setHintTextColor(Color.parseColor("#7A7A88"))
             tvCurrentTrack.setTextColor(Color.WHITE)
@@ -774,7 +774,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             rootLayout.setBackgroundColor(Color.parseColor("#F4F4F8"))
             tvAppTitle.setTextColor(Color.parseColor("#111116"))
-            btnThemeToggle.text = "☀ فاتح"
+            btnThemeToggle.text = "فاتح"
             etSearch.setTextColor(Color.parseColor("#111116"))
             etSearch.setHintTextColor(Color.parseColor("#666675"))
             tvCurrentTrack.setTextColor(Color.parseColor("#111116"))
@@ -1059,7 +1059,7 @@ class MainActivity : AppCompatActivity() {
                     displayedItems = applySort(filterItems(items, query))
                     val titleLabel = formatPlaylistDisplayTitle(customName)
                     tvCount.text = "$titleLabel (${displayedItems.size})"
-                    showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى قوائم التشغيل")
+                    showItemsList(displayedItems, showBackRow = true, backLabel = "رجوع إلى قوائم التشغيل")
                 }
             }
 
@@ -1089,11 +1089,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     displayedItems = emptyList()
                     tvCount.text = "${displayedAlbums.size} ألبوم"
-                    showBucketsList(displayedAlbums, iconPrefix = "💿")
+                    showBucketsList(displayedAlbums, tagLabel = "ألبوم")
                 } else {
                     displayedItems = applySort(filterItems(activeAlbum.items, query))
                     tvCount.text = "${activeAlbum.name} (${displayedItems.size})"
-                    showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى الألبومات")
+                    showItemsList(displayedItems, showBackRow = true, backLabel = "رجوع إلى الألبومات")
                 }
             }
 
@@ -1119,11 +1119,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     displayedItems = emptyList()
                     tvCount.text = "${displayedFolders.size} مجلد"
-                    showBucketsList(displayedFolders, iconPrefix = "📁")
+                    showBucketsList(displayedFolders, tagLabel = "مجلد")
                 } else {
                     displayedItems = applySort(filterItems(activeFolder.items, query))
                     tvCount.text = "${activeFolder.name} (${displayedItems.size})"
-                    showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى المجلدات")
+                    showItemsList(displayedItems, showBackRow = true, backLabel = "رجوع إلى المجلدات")
                 }
             }
 
@@ -1136,7 +1136,7 @@ class MainActivity : AppCompatActivity() {
                             val sortedVids = applySort(vids)
                             GroupBucket(
                                 name = folder,
-                                subtitle = "${sortedVids.size} فيديو • تشغيل صوتي متتالي/عشوائي",
+                                subtitle = "${sortedVids.size} فيديو • تشغيل صوتي متتالي أو عشوائي",
                                 items = sortedVids
                             )
                         }
@@ -1155,7 +1155,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     displayedItems = applySort(filterItems(activeVideoFolder.items, query))
                     tvCount.text = "${activeVideoFolder.name} (${displayedItems.size})"
-                    showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى مجلدات الفيديو")
+                    showItemsList(displayedItems, showBackRow = true, backLabel = "رجوع إلى مجلدات الفيديو")
                 }
             }
 
@@ -1173,18 +1173,18 @@ class MainActivity : AppCompatActivity() {
         for (f in folders) {
             rows.add(
                 RowEntry(
-                    primary = "📁 ${f.name} (${f.items.size})",
-                    secondary = "فتح مجلد الفيديوهات فقط للتشغيل المتتالي أو العشوائي",
+                    primary = "مجلد: ${f.name} (${f.items.size})",
+                    secondary = "فتح مجلد الفيديوهات للتشغيل المتتالي أو العشوائي",
                     isVideoFolderRow = true
                 )
             )
         }
         for (item in videos) {
-            val favMark = if (isFavorite(item.uriString)) " ♥" else ""
+            val favMark = if (isFavorite(item.uriString)) " • مفضلة" else ""
             val sizeText = formatSize(item.sizeBytes)
             rows.add(
                 RowEntry(
-                    primary = "🎬 ${item.cleanTitle}$favMark",
+                    primary = "${item.cleanTitle}$favMark",
                     secondary = "${formatTime(item.durationMs)} • ${item.folderName} • $sizeText"
                 )
             )
@@ -1222,19 +1222,18 @@ class MainActivity : AppCompatActivity() {
     private fun showItemsList(
         items: List<MediaItem>,
         showBackRow: Boolean,
-        backLabel: String = "↩ رجوع"
+        backLabel: String = "رجوع"
     ) {
         val rows = mutableListOf<RowEntry>()
         if (showBackRow) {
             rows.add(RowEntry(backLabel, "اضغط للعودة", isBack = true))
         }
         for (item in items) {
-            val favMark = if (isFavorite(item.uriString)) " ♥" else ""
+            val favMark = if (isFavorite(item.uriString)) " • مفضلة" else ""
             val sizeText = formatSize(item.sizeBytes)
-            val prefix = if (item.isVideo) "🎬 " else ""
             rows.add(
                 RowEntry(
-                    primary = "$prefix${item.cleanTitle}$favMark",
+                    primary = "${item.cleanTitle}$favMark",
                     secondary = "${formatTime(item.durationMs)} • ${item.artist} • $sizeText"
                 )
             )
@@ -1242,10 +1241,10 @@ class MainActivity : AppCompatActivity() {
         listTracks.adapter = buildRowAdapter(rows, videoFolderCount = 0)
     }
 
-    private fun showBucketsList(buckets: List<GroupBucket>, iconPrefix: String) {
+    private fun showBucketsList(buckets: List<GroupBucket>, tagLabel: String) {
         val rows = buckets.map { bucket ->
             RowEntry(
-                primary = "$iconPrefix ${bucket.name}",
+                primary = "$tagLabel: ${bucket.name}",
                 secondary = bucket.subtitle
             )
         }
@@ -1259,19 +1258,19 @@ class MainActivity : AppCompatActivity() {
                 entry == "+ قائمة تشغيل جديدة" -> RowEntry(entry, "أنشئ قائمة كلاسيكية خاصة بك", isCreatePlaylist = true)
                 entry == "مفضل" -> {
                     val count = (allAudio + allVideos).count { isFavorite(it.uriString) }
-                    RowEntry("♥ مفضل", "$count مقطع")
+                    RowEntry("مفضل", "$count مقطع")
                 }
                 entry == "أضيف مؤخراً" -> {
                     val count = getRecentlyAddedItems().size
-                    RowEntry("🕒 أضيف مؤخراً", "$count مقطع")
+                    RowEntry("أضيف مؤخراً", "$count مقطع")
                 }
                 entry == "الأكثر تشغيلاً" -> {
                     val count = getMostPlayedItems().size
-                    RowEntry("🎧 الأكثر تشغيلاً", "$count مقطع")
+                    RowEntry("الأكثر تشغيلاً", "$count مقطع")
                 }
                 else -> {
                     val count = customLists.find { it == entry }?.let { getPlaylistUris(it).size } ?: 0
-                    RowEntry("♫ $entry", "$count مقطع")
+                    RowEntry(entry, "$count مقطع")
                 }
             }
         }
@@ -1476,9 +1475,9 @@ class MainActivity : AppCompatActivity() {
     private fun showAddToPlaylistDialog(item: MediaItem) {
         val customLists = getCustomPlaylists()
         val options = mutableListOf<String>()
-        options.add(if (isFavorite(item.uriString)) "💔 إزالة من المفضلة" else "♥ إضافة إلى المفضلة")
+        options.add(if (isFavorite(item.uriString)) "إزالة من المفضلة" else "إضافة إلى المفضلة")
         options.add("+ قائمة جديدة...")
-        options.addAll(customLists.map { "♫ $it" })
+        options.addAll(customLists)
 
         AlertDialog.Builder(this)
             .setTitle(item.cleanTitle)
