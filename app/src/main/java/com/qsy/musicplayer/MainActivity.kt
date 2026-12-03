@@ -38,6 +38,7 @@ import android.widget.ListView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -66,7 +67,7 @@ data class GroupBucket(
 )
 
 enum class TabMode {
-    AUDIO, VIDEOS, ALBUMS, FOLDERS, PLAYLISTS, FAVORITES
+    AUDIO, PLAYLISTS, ALBUMS, FOLDERS, VIDEOS, FAVORITES
 }
 
 enum class RepeatMode {
@@ -105,24 +106,26 @@ class MainActivity : AppCompatActivity() {
     private var activeQueue: List<MediaItem> = emptyList()
     private var currentIndex: Int = -1
     private var currentPlayingItem: MediaItem? = null
+    private var currentCoverBitmap: Bitmap? = null
 
     private var isShuffle: Boolean = false
     private var repeatMode: RepeatMode = RepeatMode.NONE
     private var sortMode: SortMode = SortMode.DATE_DESC
     private var isDarkTheme: Boolean = true
     private var isSoundPanelOpen: Boolean = false
+    private var isClassicDeckOpen: Boolean = false
     private var isUserSeeking: Boolean = false
 
-    private lateinit var rootLayout: ViewGroup
+    private lateinit var rootLayout: LinearLayout
     private lateinit var tvAppTitle: TextView
     private lateinit var btnThemeToggle: Button
     private lateinit var tvCount: TextView
 
     private lateinit var btnTabAudio: Button
-    private lateinit var btnTabVideos: Button
+    private lateinit var btnTabPlaylists: Button
     private lateinit var btnTabAlbums: Button
     private lateinit var btnTabFolders: Button
-    private lateinit var btnTabPlaylists: Button
+    private lateinit var btnTabVideos: Button
     private lateinit var btnTabFav: Button
 
     private lateinit var etSearch: EditText
@@ -131,10 +134,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var listTracks: ListView
 
     private lateinit var playerPanel: LinearLayout
+    private lateinit var trackInfoClickArea: LinearLayout
     private lateinit var ivCover: ImageView
     private lateinit var tvCurrentTrack: TextView
     private lateinit var tvStatus: TextView
-    private lateinit var btnToggleSoundPanel: Button
+    private lateinit var btnOpenClassicDeck: Button
     private lateinit var btnFavCurrent: Button
 
     private lateinit var tvElapsed: TextView
@@ -155,6 +159,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnEqPreset: Button
     private lateinit var tvDepthLabel: TextView
     private lateinit var seekDepth: SeekBar
+
+    private lateinit var classicDeckOverlay: LinearLayout
+    private lateinit var btnDeckBack: Button
+    private lateinit var btnDeckEqToggle: Button
+    private lateinit var ivDeckCover: ImageView
+    private lateinit var tvDeckTitle: TextView
+    private lateinit var tvDeckArtist: TextView
+    private lateinit var btnDeckFav: Button
+    private lateinit var tvDeckElapsed: TextView
+    private lateinit var seekDeckBar: SeekBar
+    private lateinit var tvDeckDuration: TextView
+    private lateinit var btnDeckShuffle: ImageButton
+    private lateinit var btnDeckPrev: ImageButton
+    private lateinit var btnDeckPlayPause: ImageButton
+    private lateinit var btnDeckNext: ImageButton
+    private lateinit var btnDeckRepeat: ImageButton
 
     private val mediaControlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -177,6 +197,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { handleTrackEnded() }
             }
             restoreSavedAudioSettings()
+            syncCurrentTrackFromServiceOrPrefs()
             refreshPlaybackUi()
         }
 
@@ -190,6 +211,7 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
         loadLibrary()
+        syncCurrentTrackFromServiceOrPrefs()
         refreshCurrentView()
     }
 
@@ -211,12 +233,64 @@ class MainActivity : AppCompatActivity() {
 
         bindViews()
         setupListeners()
+        setupBackNavigation()
         applyTheme()
         registerMediaReceiver()
         bindAndStartService()
 
         checkPermissionsAndLoad()
         handler.post(progressTicker)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isBound) {
+            bindAndStartService()
+        }
+        syncCurrentTrackFromServiceOrPrefs()
+        refreshPlaybackUi()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        playbackService?.saveCurrentPosition()
+        currentPlayingItem?.let { item ->
+            val pos = playbackService?.getCurrentPosition() ?: 0
+            if (pos > 0) {
+                prefs.edit()
+                    .putString("last_uri", item.uriString)
+                    .putString("last_title", item.cleanTitle)
+                    .putString("last_artist", item.artist)
+                    .putInt("last_position_ms", pos)
+                    .apply()
+            }
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    isClassicDeckOpen -> setClassicDeckVisible(false)
+                    selectedAlbum != null -> {
+                        selectedAlbum = null
+                        refreshCurrentView()
+                    }
+                    selectedFolder != null -> {
+                        selectedFolder = null
+                        refreshCurrentView()
+                    }
+                    selectedCustomPlaylist != null -> {
+                        selectedCustomPlaylist = null
+                        refreshCurrentView()
+                    }
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
     }
 
     private fun bindViews() {
@@ -226,10 +300,10 @@ class MainActivity : AppCompatActivity() {
         tvCount = findViewById(R.id.tvCount)
 
         btnTabAudio = findViewById(R.id.btnTabAudio)
-        btnTabVideos = findViewById(R.id.btnTabVideos)
+        btnTabPlaylists = findViewById(R.id.btnTabPlaylists)
         btnTabAlbums = findViewById(R.id.btnTabAlbums)
         btnTabFolders = findViewById(R.id.btnTabFolders)
-        btnTabPlaylists = findViewById(R.id.btnTabPlaylists)
+        btnTabVideos = findViewById(R.id.btnTabVideos)
         btnTabFav = findViewById(R.id.btnTabFav)
 
         etSearch = findViewById(R.id.etSearch)
@@ -238,10 +312,11 @@ class MainActivity : AppCompatActivity() {
         listTracks = findViewById(R.id.listTracks)
 
         playerPanel = findViewById(R.id.playerPanel)
+        trackInfoClickArea = findViewById(R.id.trackInfoClickArea)
         ivCover = findViewById(R.id.ivCover)
         tvCurrentTrack = findViewById(R.id.tvCurrentTrack)
         tvStatus = findViewById(R.id.tvStatus)
-        btnToggleSoundPanel = findViewById(R.id.btnToggleSoundPanel)
+        btnOpenClassicDeck = findViewById(R.id.btnOpenClassicDeck)
         btnFavCurrent = findViewById(R.id.btnFavCurrent)
 
         tvElapsed = findViewById(R.id.tvElapsed)
@@ -262,6 +337,22 @@ class MainActivity : AppCompatActivity() {
         btnEqPreset = findViewById(R.id.btnEqPreset)
         tvDepthLabel = findViewById(R.id.tvDepthLabel)
         seekDepth = findViewById(R.id.seekDepth)
+
+        classicDeckOverlay = findViewById(R.id.classicDeckOverlay)
+        btnDeckBack = findViewById(R.id.btnDeckBack)
+        btnDeckEqToggle = findViewById(R.id.btnDeckEqToggle)
+        ivDeckCover = findViewById(R.id.ivDeckCover)
+        tvDeckTitle = findViewById(R.id.tvDeckTitle)
+        tvDeckArtist = findViewById(R.id.tvDeckArtist)
+        btnDeckFav = findViewById(R.id.btnDeckFav)
+        tvDeckElapsed = findViewById(R.id.tvDeckElapsed)
+        seekDeckBar = findViewById(R.id.seekDeckBar)
+        tvDeckDuration = findViewById(R.id.tvDeckDuration)
+        btnDeckShuffle = findViewById(R.id.btnDeckShuffle)
+        btnDeckPrev = findViewById(R.id.btnDeckPrev)
+        btnDeckPlayPause = findViewById(R.id.btnDeckPlayPause)
+        btnDeckNext = findViewById(R.id.btnDeckNext)
+        btnDeckRepeat = findViewById(R.id.btnDeckRepeat)
     }
 
     private fun setupListeners() {
@@ -273,10 +364,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnTabAudio.setOnClickListener { switchTab(TabMode.AUDIO) }
-        btnTabVideos.setOnClickListener { switchTab(TabMode.VIDEOS) }
+        btnTabPlaylists.setOnClickListener { switchTab(TabMode.PLAYLISTS) }
         btnTabAlbums.setOnClickListener { switchTab(TabMode.ALBUMS) }
         btnTabFolders.setOnClickListener { switchTab(TabMode.FOLDERS) }
-        btnTabPlaylists.setOnClickListener { switchTab(TabMode.PLAYLISTS) }
+        btnTabVideos.setOnClickListener { switchTab(TabMode.VIDEOS) }
         btnTabFav.setOnClickListener { switchTab(TabMode.FAVORITES) }
 
         etSearch.addTextChangedListener(object : TextWatcher {
@@ -307,7 +398,7 @@ class MainActivity : AppCompatActivity() {
             isShuffle = true
             prefs.edit().putBoolean("shuffle", true).apply()
             activeQueue = pool.shuffled()
-            playAtIndex(0)
+            playAtIndex(0, startFromMs = 0)
             updateModeButtonsUi()
         }
 
@@ -320,40 +411,28 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        btnToggleSoundPanel.setOnClickListener {
-            isSoundPanelOpen = !isSoundPanelOpen
-            soundStudioPanel.visibility = if (isSoundPanelOpen) View.VISIBLE else View.GONE
+        trackInfoClickArea.setOnClickListener { setClassicDeckVisible(true) }
+        ivCover.setOnClickListener { setClassicDeckVisible(true) }
+        btnOpenClassicDeck.setOnClickListener { setClassicDeckVisible(true) }
+        btnDeckBack.setOnClickListener { setClassicDeckVisible(false) }
+
+        btnDeckEqToggle.setOnClickListener {
+            setClassicDeckVisible(false)
+            isSoundPanelOpen = true
+            soundStudioPanel.visibility = View.VISIBLE
         }
 
-        btnFavCurrent.setOnClickListener {
-            val item = currentPlayingItem ?: return@setOnClickListener
-            toggleFavorite(item.uriString)
-            updateFavButtonUi()
-            if (currentTab == TabMode.FAVORITES || currentTab == TabMode.PLAYLISTS) {
-                refreshCurrentView()
-            }
-        }
+        btnFavCurrent.setOnClickListener { toggleCurrentFav() }
+        btnDeckFav.setOnClickListener { toggleCurrentFav() }
 
-        btnPlayPause.setOnClickListener {
-            val svc = playbackService ?: return@setOnClickListener
-            if (svc.isPlaying()) {
-                svc.pausePlayback()
-            } else {
-                if (currentPlayingItem != null) {
-                    svc.resumePlayback()
-                } else if (displayedItems.isNotEmpty()) {
-                    activeQueue = displayedItems
-                    playAtIndex(0)
-                } else if (allAudio.isNotEmpty()) {
-                    activeQueue = allAudio
-                    playAtIndex(0)
-                }
-            }
-            refreshPlaybackUi()
-        }
+        btnPlayPause.setOnClickListener { togglePlayPauseAction() }
+        btnDeckPlayPause.setOnClickListener { togglePlayPauseAction() }
 
         btnNext.setOnClickListener { playNext() }
+        btnDeckNext.setOnClickListener { playNext() }
+
         btnPrev.setOnClickListener { playPrevious() }
+        btnDeckPrev.setOnClickListener { playPrevious() }
 
         btnRewind10.setOnClickListener {
             val svc = playbackService ?: return@setOnClickListener
@@ -370,37 +449,18 @@ class MainActivity : AppCompatActivity() {
             updateProgressUi()
         }
 
-        btnShuffle.setOnClickListener {
-            isShuffle = !isShuffle
-            prefs.edit().putBoolean("shuffle", isShuffle).apply()
-            updateModeButtonsUi()
-            Toast.makeText(
-                this,
-                if (isShuffle) "التشغيل العشوائي: مفعّل" else "التشغيل العشوائي: متوقف",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
+        btnShuffle.setOnClickListener { toggleShuffleAction() }
+        btnDeckShuffle.setOnClickListener { toggleShuffleAction() }
 
-        btnRepeat.setOnClickListener {
-            repeatMode = when (repeatMode) {
-                RepeatMode.NONE -> RepeatMode.ALL
-                RepeatMode.ALL -> RepeatMode.ONE
-                RepeatMode.ONE -> RepeatMode.NONE
-            }
-            prefs.edit().putInt("repeat_mode", repeatMode.ordinal).apply()
-            updateModeButtonsUi()
-            val msg = when (repeatMode) {
-                RepeatMode.NONE -> "التكرار: متوقف"
-                RepeatMode.ALL -> "التكرار: الكل"
-                RepeatMode.ONE -> "التكرار: مقطع واحد"
-            }
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-        }
+        btnRepeat.setOnClickListener { cycleRepeatAction() }
+        btnDeckRepeat.setOnClickListener { cycleRepeatAction() }
 
-        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+        val seekChangeListener = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
-                    tvElapsed.text = formatTime(progress.toLong())
+                    val text = formatTime(progress.toLong())
+                    tvElapsed.text = text
+                    tvDeckElapsed.text = text
                 }
             }
 
@@ -412,7 +472,9 @@ class MainActivity : AppCompatActivity() {
                 isUserSeeking = false
                 sb?.progress?.let { playbackService?.seekTo(it) }
             }
-        })
+        }
+        seekBar.setOnSeekBarChangeListener(seekChangeListener)
+        seekDeckBar.setOnSeekBarChangeListener(seekChangeListener)
 
         seekSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -449,6 +511,139 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
+    }
+
+    private fun setClassicDeckVisible(visible: Boolean) {
+        isClassicDeckOpen = visible
+        classicDeckOverlay.visibility = if (visible) View.VISIBLE else View.GONE
+        syncClassicDeckMetadata()
+        refreshPlaybackUi()
+    }
+
+    private fun syncClassicDeckMetadata() {
+        val item = currentPlayingItem
+        if (item != null) {
+            tvDeckTitle.text = item.cleanTitle
+            tvDeckArtist.text = "${item.artist} • ${item.albumName}"
+            ivDeckCover.setImageBitmap(currentCoverBitmap ?: generateClassicCover(item.cleanTitle))
+        } else {
+            tvDeckTitle.text = "Q&R Music"
+            tvDeckArtist.text = "اختر مقطعاً للتشغيل"
+            ivDeckCover.setImageBitmap(currentCoverBitmap ?: generateClassicCover("Q&R"))
+        }
+        updateFavButtonUi()
+    }
+
+    private fun toggleCurrentFav() {
+        val item = currentPlayingItem ?: return
+        toggleFavorite(item.uriString)
+        updateFavButtonUi()
+        if (currentTab == TabMode.FAVORITES || currentTab == TabMode.PLAYLISTS) {
+            refreshCurrentView()
+        }
+    }
+
+    private fun togglePlayPauseAction() {
+        val svc = playbackService
+        if (svc != null && svc.isPlaying()) {
+            svc.pausePlayback()
+            refreshPlaybackUi()
+            return
+        }
+
+        if (currentPlayingItem != null) {
+            val item = currentPlayingItem!!
+            val resumePos = svc?.getRestoredPosition() ?: prefs.getInt("last_position_ms", 0)
+            val cover = currentCoverBitmap ?: extractCoverBitmap(item.uriString) ?: generateClassicCover(item.cleanTitle)
+            currentCoverBitmap = cover
+            if (svc != null) {
+                if (svc.getDuration() > 0) {
+                    svc.resumePlayback()
+                } else {
+                    svc.playUri(this, item.uriString, item.cleanTitle, item.artist, cover, resumePos)
+                }
+            } else {
+                bindAndStartService()
+                handler.postDelayed({
+                    playbackService?.playUri(this, item.uriString, item.cleanTitle, item.artist, cover, resumePos)
+                }, 250)
+            }
+            refreshPlaybackUi()
+            return
+        }
+
+        val fallbackList = if (displayedItems.isNotEmpty()) displayedItems else allAudio
+        if (fallbackList.isNotEmpty()) {
+            activeQueue = fallbackList
+            playAtIndex(0, startFromMs = 0)
+        }
+        refreshPlaybackUi()
+    }
+
+    private fun toggleShuffleAction() {
+        isShuffle = !isShuffle
+        prefs.edit().putBoolean("shuffle", isShuffle).apply()
+        updateModeButtonsUi()
+        Toast.makeText(
+            this,
+            if (isShuffle) "التشغيل العشوائي: مفعّل" else "التشغيل العشوائي: متوقف",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun cycleRepeatAction() {
+        repeatMode = when (repeatMode) {
+            RepeatMode.NONE -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.NONE
+        }
+        prefs.edit().putInt("repeat_mode", repeatMode.ordinal).apply()
+        updateModeButtonsUi()
+        val msg = when (repeatMode) {
+            RepeatMode.NONE -> "التكرار: متوقف"
+            RepeatMode.ALL -> "التكرار: الكل"
+            RepeatMode.ONE -> "التكرار: مقطع واحد"
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun syncCurrentTrackFromServiceOrPrefs() {
+        val allMedia = allAudio + allVideos
+        val lastUri = prefs.getString("last_uri", null)
+        if (!lastUri.isNullOrBlank()) {
+            val matched = allMedia.find { it.uriString == lastUri }
+            if (matched != null) {
+                currentPlayingItem = matched
+                if (activeQueue.isEmpty() && allAudio.isNotEmpty()) {
+                    activeQueue = allAudio
+                    currentIndex = activeQueue.indexOfFirst { it.uriString == matched.uriString }.coerceAtLeast(0)
+                }
+                val cover = extractCoverBitmap(matched.uriString) ?: generateClassicCover(matched.cleanTitle)
+                currentCoverBitmap = cover
+                ivCover.setImageBitmap(cover)
+                tvCurrentTrack.text = matched.cleanTitle
+                tvStatus.text = "${matched.artist} • ${matched.albumName}"
+                val durText = formatTime(matched.durationMs)
+                tvDuration.text = durText
+                tvDeckDuration.text = durText
+
+                val savedPos = playbackService?.getRestoredPosition() ?: prefs.getInt("last_position_ms", 0)
+                if (!isUserSeeking) {
+                    val maxDur = if (matched.durationMs > 0) matched.durationMs.toInt() else 100
+                    val safePos = savedPos.coerceAtMost(maxDur)
+                    val posText = formatTime(safePos.toLong())
+                    seekBar.max = maxDur
+                    seekBar.progress = safePos
+                    tvElapsed.text = posText
+
+                    seekDeckBar.max = maxDur
+                    seekDeckBar.progress = safePos
+                    tvDeckElapsed.text = posText
+                }
+                syncClassicDeckMetadata()
+                updateFavButtonUi()
+            }
+        }
     }
 
     private fun showSortDialog() {
@@ -495,16 +690,16 @@ class MainActivity : AppCompatActivity() {
     private fun updateTabButtonsUi() {
         val tabs = listOf(
             TabMode.AUDIO to btnTabAudio,
-            TabMode.VIDEOS to btnTabVideos,
+            TabMode.PLAYLISTS to btnTabPlaylists,
             TabMode.ALBUMS to btnTabAlbums,
             TabMode.FOLDERS to btnTabFolders,
-            TabMode.PLAYLISTS to btnTabPlaylists,
+            TabMode.VIDEOS to btnTabVideos,
             TabMode.FAVORITES to btnTabFav
         )
         for ((mode, btn) in tabs) {
             if (mode == currentTab) {
                 btn.setBackgroundResource(R.drawable.bg_pill_bronze)
-                btn.setTextColor(Color.parseColor("#070709"))
+                btn.setTextColor(Color.parseColor("#08080B"))
                 btn.setTypeface(btn.typeface, Typeface.BOLD)
             } else {
                 btn.setBackgroundResource(R.drawable.bg_pill_dark)
@@ -516,7 +711,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyTheme() {
         if (isDarkTheme) {
-            rootLayout.setBackgroundColor(Color.parseColor("#070709"))
+            rootLayout.setBackgroundColor(Color.parseColor("#08080B"))
             tvAppTitle.setTextColor(Color.WHITE)
             btnThemeToggle.text = "☾ داكن"
             etSearch.setTextColor(Color.WHITE)
@@ -542,6 +737,9 @@ class MainActivity : AppCompatActivity() {
         btnRewind10.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
         btnForward10.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
 
+        btnDeckPrev.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
+        btnDeckNext.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
+
         btnSort.setTextColor(
             if (sortMode != SortMode.DATE_DESC) Color.parseColor("#E59A24")
             else if (isDarkTheme) Color.parseColor("#E2E2EC") else Color.parseColor("#1D1D24")
@@ -554,12 +752,18 @@ class MainActivity : AppCompatActivity() {
         val normalIconColor = if (isDarkTheme) Color.WHITE else Color.parseColor("#111116")
         val activeColor = Color.parseColor("#E59A24")
 
-        btnShuffle.setColorFilter(
-            if (isShuffle) activeColor else normalIconColor,
+        val shuffleTint = if (isShuffle) activeColor else normalIconColor
+        val repeatTint = if (repeatMode != RepeatMode.NONE) activeColor else normalIconColor
+
+        btnShuffle.setColorFilter(shuffleTint, PorterDuff.Mode.SRC_IN)
+        btnRepeat.setColorFilter(repeatTint, PorterDuff.Mode.SRC_IN)
+
+        btnDeckShuffle.setColorFilter(
+            if (isShuffle) activeColor else Color.WHITE,
             PorterDuff.Mode.SRC_IN
         )
-        btnRepeat.setColorFilter(
-            if (repeatMode != RepeatMode.NONE) activeColor else normalIconColor,
+        btnDeckRepeat.setColorFilter(
+            if (repeatMode != RepeatMode.NONE) activeColor else Color.WHITE,
             PorterDuff.Mode.SRC_IN
         )
     }
@@ -594,6 +798,7 @@ class MainActivity : AppCompatActivity() {
             permissionLauncher.launch(needed.toTypedArray())
         } else {
             loadLibrary()
+            syncCurrentTrackFromServiceOrPrefs()
             refreshCurrentView()
         }
     }
@@ -750,7 +955,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (clean.isBlank() || clean.equals("<unknown>", ignoreCase = true) || clean == "unknown") {
-            return if (isVideo) "صوت فيديو" else "ملف صوتي"
+            return if (isVideo) "صوت فيديو" else "أغنية"
         }
         return clean
     }
@@ -775,14 +980,36 @@ class MainActivity : AppCompatActivity() {
         when (currentTab) {
             TabMode.AUDIO -> {
                 displayedItems = applySort(filterItems(allAudio, query))
-                tvCount.text = "${displayedItems.size} مقطع"
+                tvCount.text = "أغاني (${displayedItems.size})"
                 showItemsList(displayedItems, showBackRow = false)
             }
 
-            TabMode.VIDEOS -> {
-                displayedItems = applySort(filterItems(allVideos, query))
-                tvCount.text = "${displayedItems.size} فيديو"
-                showItemsList(displayedItems, showBackRow = false)
+            TabMode.PLAYLISTS -> {
+                val customName = selectedCustomPlaylist
+                if (customName == null) {
+                    val customLists = getCustomPlaylists()
+                    val baseLists = listOf(
+                        "مفضل",
+                        "أضيف مؤخراً",
+                        "الأكثر تشغيلاً",
+                        "+ قائمة تشغيل جديدة"
+                    )
+                    val allEntries = baseLists + customLists
+                    playlistNamesDisplay = if (query.isEmpty()) {
+                        allEntries
+                    } else {
+                        allEntries.filter { it.lowercase(Locale.getDefault()).contains(query) }
+                    }
+                    displayedItems = emptyList()
+                    tvCount.text = "${customLists.size + 3} قوائم"
+                    showPlaylistsMenu(playlistNamesDisplay)
+                } else {
+                    val items = getItemsForPlaylistKey(customName)
+                    displayedItems = applySort(filterItems(items, query))
+                    val titleLabel = formatPlaylistDisplayTitle(customName)
+                    tvCount.text = "$titleLabel (${displayedItems.size})"
+                    showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى قوائم التشغيل")
+                }
             }
 
             TabMode.ALBUMS -> {
@@ -795,7 +1022,7 @@ class MainActivity : AppCompatActivity() {
                             val mainArtist = sortedItems.firstOrNull()?.artist ?: "ألبوم"
                             GroupBucket(
                                 name = name,
-                                subtitle = "$mainArtist • ${sortedItems.size} مقطع",
+                                subtitle = "$mainArtist • ${sortedItems.size} أغنية",
                                 items = sortedItems
                             )
                         }
@@ -828,7 +1055,7 @@ class MainActivity : AppCompatActivity() {
                             val sortedItems = applySort(items)
                             GroupBucket(
                                 name = name,
-                                subtitle = "${sortedItems.size} ملف",
+                                subtitle = "${sortedItems.size} أغنية",
                                 items = sortedItems
                             )
                         }
@@ -849,31 +1076,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            TabMode.PLAYLISTS -> {
-                val customName = selectedCustomPlaylist
-                if (customName == null) {
-                    val customLists = getCustomPlaylists()
-                    val baseLists = listOf(
-                        "♥ المفضلة",
-                        "🔥 الأكثر تشغيلاً",
-                        "🕒 المضافة مؤخراً",
-                        "➕ إنشاء قائمة تشغيل جديدة"
-                    )
-                    val allEntries = baseLists + customLists.map { "♫ $it" }
-                    playlistNamesDisplay = if (query.isEmpty()) {
-                        allEntries
-                    } else {
-                        allEntries.filter { it.lowercase(Locale.getDefault()).contains(query) }
-                    }
-                    displayedItems = emptyList()
-                    tvCount.text = "${customLists.size + 3} قوائم"
-                    showPlaylistsMenu(playlistNamesDisplay)
-                } else {
-                    val items = getItemsForPlaylistKey(customName)
-                    displayedItems = applySort(filterItems(items, query))
-                    tvCount.text = "$customName (${displayedItems.size})"
-                    showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى القوائم")
-                }
+            TabMode.VIDEOS -> {
+                displayedItems = applySort(filterItems(allVideos, query))
+                tvCount.text = "${displayedItems.size} فيديو"
+                showItemsList(displayedItems, showBackRow = false)
             }
 
             TabMode.FAVORITES -> {
@@ -882,6 +1088,15 @@ class MainActivity : AppCompatActivity() {
                 tvCount.text = "${displayedItems.size} مفضلة"
                 showItemsList(displayedItems, showBackRow = false)
             }
+        }
+    }
+
+    private fun formatPlaylistDisplayTitle(key: String): String {
+        return when (key) {
+            "__FAV__" -> "مفضل"
+            "__RECENT__" -> "أضيف مؤخراً"
+            "__TOP__" -> "الأكثر تشغيلاً"
+            else -> key
         }
     }
 
@@ -917,7 +1132,7 @@ class MainActivity : AppCompatActivity() {
             rows.add(
                 RowEntry(
                     primary = "${item.cleanTitle}$favMark",
-                    secondary = "${item.artist} • ${formatTime(item.durationMs)} • $sizeText"
+                    secondary = "${formatTime(item.durationMs)} • ${item.artist} • $sizeText"
                 )
             )
         }
@@ -938,23 +1153,22 @@ class MainActivity : AppCompatActivity() {
         val customLists = getCustomPlaylists()
         val rows = entries.map { entry ->
             when {
-                entry == "➕ إنشاء قائمة تشغيل جديدة" -> RowEntry(entry, "أنشئ قائمة خاصة بك", isCreatePlaylist = true)
-                entry == "♥ المفضلة" -> {
+                entry == "+ قائمة تشغيل جديدة" -> RowEntry(entry, "أنشئ قائمة كلاسيكية خاصة بك", isCreatePlaylist = true)
+                entry == "مفضل" -> {
                     val count = (allAudio + allVideos).count { isFavorite(it.uriString) }
-                    RowEntry(entry, "$count مقطع")
+                    RowEntry("♥ مفضل", "$count أغنية")
                 }
-                entry == "🔥 الأكثر تشغيلاً" -> {
-                    val count = getMostPlayedItems().size
-                    RowEntry(entry, "$count مقطع")
-                }
-                entry == "🕒 المضافة مؤخراً" -> {
+                entry == "أضيف مؤخراً" -> {
                     val count = getRecentlyAddedItems().size
-                    RowEntry(entry, "$count مقطع")
+                    RowEntry("🕒 أضيف مؤخراً", "$count أغنية")
+                }
+                entry == "الأكثر تشغيلاً" -> {
+                    val count = getMostPlayedItems().size
+                    RowEntry("🎧 الأكثر تشغيلاً", "$count أغنية")
                 }
                 else -> {
-                    val name = entry.removePrefix("♫ ").trim()
-                    val count = customLists.find { it == name }?.let { getPlaylistUris(it).size } ?: 0
-                    RowEntry(entry, "$count مقطع")
+                    val count = customLists.find { it == entry }?.let { getPlaylistUris(it).size } ?: 0
+                    RowEntry("♫ $entry", "$count أغنية")
                 }
             }
         }
@@ -1039,22 +1253,22 @@ class MainActivity : AppCompatActivity() {
             TabMode.PLAYLISTS -> {
                 if (selectedCustomPlaylist == null) {
                     val entry = playlistNamesDisplay.getOrNull(position) ?: return
-                    when {
-                        entry == "➕ إنشاء قائمة تشغيل جديدة" -> showCreatePlaylistDialog()
-                        entry == "♥ المفضلة" -> {
+                    when (entry) {
+                        "+ قائمة تشغيل جديدة" -> showCreatePlaylistDialog()
+                        "مفضل" -> {
                             selectedCustomPlaylist = "__FAV__"
                             refreshCurrentView()
                         }
-                        entry == "🔥 الأكثر تشغيلاً" -> {
-                            selectedCustomPlaylist = "__TOP__"
-                            refreshCurrentView()
-                        }
-                        entry == "🕒 المضافة مؤخراً" -> {
+                        "أضيف مؤخراً" -> {
                             selectedCustomPlaylist = "__RECENT__"
                             refreshCurrentView()
                         }
+                        "الأكثر تشغيلاً" -> {
+                            selectedCustomPlaylist = "__TOP__"
+                            refreshCurrentView()
+                        }
                         else -> {
-                            selectedCustomPlaylist = entry.removePrefix("♫ ").trim()
+                            selectedCustomPlaylist = entry
                             refreshCurrentView()
                         }
                     }
@@ -1093,7 +1307,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showCreatePlaylistDialog() {
         val input = EditText(this).apply {
-            hint = "مثال: حماسيه Gym"
+            hint = "مثال: أغاني كلاسيك"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
         }
@@ -1119,7 +1333,7 @@ class MainActivity : AppCompatActivity() {
         val customLists = getCustomPlaylists()
         val options = mutableListOf<String>()
         options.add(if (isFavorite(item.uriString)) "💔 إزالة من المفضلة" else "♥ إضافة إلى المفضلة")
-        options.add("➕ قائمة جديدة...")
+        options.add("+ قائمة جديدة...")
         options.addAll(customLists.map { "♫ $it" })
 
         AlertDialog.Builder(this)
@@ -1151,29 +1365,38 @@ class MainActivity : AppCompatActivity() {
             sourceList
         }
         val idx = activeQueue.indexOfFirst { it.uriString == clickedItem.uriString }.coerceAtLeast(0)
-        playAtIndex(idx)
+        playAtIndex(idx, startFromMs = 0)
     }
 
-    private fun playAtIndex(index: Int) {
+    private fun playAtIndex(index: Int, startFromMs: Int = 0) {
         if (activeQueue.isEmpty() || index !in activeQueue.indices) return
         currentIndex = index
         val item = activeQueue[index]
         currentPlayingItem = item
         incrementPlayCount(item.uriString)
 
-        val cover = extractCoverBitmap(item.uriString) ?: generateDefaultCover(item.cleanTitle)
+        prefs.edit()
+            .putString("last_uri", item.uriString)
+            .putString("last_title", item.cleanTitle)
+            .putString("last_artist", item.artist)
+            .putInt("last_position_ms", startFromMs)
+            .apply()
+
+        val cover = extractCoverBitmap(item.uriString) ?: generateClassicCover(item.cleanTitle)
+        currentCoverBitmap = cover
         ivCover.setImageBitmap(cover)
         tvCurrentTrack.text = item.cleanTitle
         tvStatus.text = "${item.artist} • ${item.albumName}"
+        syncClassicDeckMetadata()
         updateFavButtonUi()
 
         val svc = playbackService
         if (svc != null) {
-            svc.playUri(this, item.uriString, item.cleanTitle, item.artist, cover)
+            svc.playUri(this, item.uriString, item.cleanTitle, item.artist, cover, startFromMs)
         } else {
             bindAndStartService()
             handler.postDelayed({
-                playbackService?.playUri(this, item.uriString, item.cleanTitle, item.artist, cover)
+                playbackService?.playUri(this, item.uriString, item.cleanTitle, item.artist, cover, startFromMs)
             }, 250)
         }
 
@@ -1192,7 +1415,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             return
         }
-        playAtIndex(nextIdx)
+        playAtIndex(nextIdx, startFromMs = 0)
     }
 
     private fun playPrevious() {
@@ -1209,12 +1432,12 @@ class MainActivity : AppCompatActivity() {
         } else {
             0
         }
-        playAtIndex(prevIdx)
+        playAtIndex(prevIdx, startFromMs = 0)
     }
 
     private fun handleTrackEnded() {
         when (repeatMode) {
-            RepeatMode.ONE -> playAtIndex(currentIndex)
+            RepeatMode.ONE -> playAtIndex(currentIndex, startFromMs = 0)
             RepeatMode.ALL -> playNext()
             RepeatMode.NONE -> {
                 if (currentIndex + 1 < activeQueue.size) {
@@ -1228,7 +1451,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshPlaybackUi() {
         val playing = playbackService?.isPlaying() == true
-        btnPlayPause.setImageResource(if (playing) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play)
+        val playIcon = if (playing) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play
+        btnPlayPause.setImageResource(playIcon)
+        btnDeckPlayPause.setImageResource(playIcon)
         updateProgressUi()
     }
 
@@ -1236,14 +1461,29 @@ class MainActivity : AppCompatActivity() {
         val svc = playbackService ?: return
         val pos = svc.getCurrentPosition().coerceAtLeast(0)
         val dur = svc.getDuration().coerceAtLeast(0)
+        val activeDur = if (dur > 0) dur else (currentPlayingItem?.durationMs?.toInt() ?: 0)
 
         if (!isUserSeeking) {
-            seekBar.max = if (dur > 0) dur else 100
-            seekBar.progress = pos.coerceAtMost(seekBar.max)
-            tvElapsed.text = formatTime(pos.toLong())
+            val maxVal = if (activeDur > 0) activeDur else 100
+            val safePos = pos.coerceAtMost(maxVal)
+            val posText = formatTime(safePos.toLong())
+
+            seekBar.max = maxVal
+            seekBar.progress = safePos
+            tvElapsed.text = posText
+
+            seekDeckBar.max = maxVal
+            seekDeckBar.progress = safePos
+            tvDeckElapsed.text = posText
         }
-        tvDuration.text = formatTime(dur.toLong())
-        btnPlayPause.setImageResource(if (svc.isPlaying()) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play)
+        if (activeDur > 0) {
+            val durText = formatTime(activeDur.toLong())
+            tvDuration.text = durText
+            tvDeckDuration.text = durText
+        }
+        val playIcon = if (svc.isPlaying()) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play
+        btnPlayPause.setImageResource(playIcon)
+        btnDeckPlayPause.setImageResource(playIcon)
     }
 
     private fun restoreSavedAudioSettings() {
@@ -1279,27 +1519,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun generateDefaultCover(label: String): Bitmap {
-        val size = 160
+    private fun generateClassicCover(label: String): Bitmap {
+        val size = 240
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        canvas.drawColor(Color.parseColor("#16161E"))
+        canvas.drawColor(Color.parseColor("#13141A"))
 
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E59A24")
+        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#C68E3B")
             style = Paint.Style.STROKE
             strokeWidth = 6f
         }
-        canvas.drawCircle(size / 2f, size / 2f, size * 0.36f, ringPaint)
+        canvas.drawRect(18f, 18f, size - 18f, size - 18f, framePaint)
+
+        val reelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#242632")
+            style = Paint.Style.FILL
+        }
+        val reelBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E59A24")
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+        }
+        val leftReelX = size * 0.34f
+        val rightReelX = size * 0.66f
+        val reelY = size * 0.45f
+        val reelR = 22f
+
+        canvas.drawCircle(leftReelX, reelY, reelR, reelPaint)
+        canvas.drawCircle(leftReelX, reelY, reelR, reelBorder)
+        canvas.drawCircle(rightReelX, reelY, reelR, reelPaint)
+        canvas.drawCircle(rightReelX, reelY, reelR, reelBorder)
 
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#E59A24")
-            textSize = 44f
+            textSize = 30f
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
         }
-        val ch = label.firstOrNull()?.toString() ?: "♪"
-        canvas.drawText(ch, size / 2f, (size / 2f) + 15f, textPaint)
+        val displayTag = label.take(12).ifBlank { "Q&R" }
+        canvas.drawText(displayTag, size / 2f, size * 0.78f, textPaint)
         return bmp
     }
 
@@ -1334,7 +1593,9 @@ class MainActivity : AppCompatActivity() {
     private fun updateFavButtonUi() {
         val item = currentPlayingItem
         val fav = item != null && isFavorite(item.uriString)
-        btnFavCurrent.text = if (fav) "♥" else "♡"
+        val glyph = if (fav) "♥" else "♡"
+        btnFavCurrent.text = glyph
+        btnDeckFav.text = glyph
     }
 
     private fun incrementPlayCount(uri: String) {
