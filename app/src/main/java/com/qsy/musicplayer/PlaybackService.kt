@@ -17,7 +17,9 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.support.v4.media.session.MediaSessionCompat
 import androidx.core.app.NotificationCompat
+import androidx.media.app.NotificationCompat.MediaStyle
 
 class PlaybackService : Service() {
 
@@ -26,7 +28,10 @@ class PlaybackService : Service() {
     }
 
     private val binder = LocalBinder()
+    private val prefs by lazy { getSharedPreferences("qsy_music_prefs", Context.MODE_PRIVATE) }
+
     private var mediaPlayer: MediaPlayer? = null
+    private var mediaSession: MediaSessionCompat? = null
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -36,6 +41,7 @@ class PlaybackService : Service() {
     private var currentArtist: String = "ملف صوتي"
     private var currentUriString: String? = null
     private var currentCoverBitmap: Bitmap? = null
+    private var pendingSeekPosition: Int = 0
 
     private var speed: Float = 1.0f
     private var eqPresetIndex: Int = 0
@@ -58,6 +64,8 @@ class PlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        setupMediaSession()
+        restoreLastMetadata()
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -65,7 +73,7 @@ class PlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_PLAY_PAUSE -> {
-                if (isPlaying()) pausePlayback() else resumePlayback()
+                if (isPlaying()) pausePlayback() else resumeOrPrepareLast()
             }
             ACTION_NEXT -> {
                 sendBroadcast(Intent(ACTION_NEXT).setPackage(packageName))
@@ -74,10 +82,66 @@ class PlaybackService : Service() {
                 sendBroadcast(Intent(ACTION_PREV).setPackage(packageName))
             }
             ACTION_STOP_DISMISS -> {
+                saveCurrentPosition()
                 stopAndDismissNotification()
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun setupMediaSession() {
+        mediaSession = MediaSessionCompat(this, "QsyMediaSession").apply {
+            setCallback(object : MediaSessionCompat.Callback() {
+                override fun onPlay() {
+                    resumeOrPrepareLast()
+                }
+
+                override fun onPause() {
+                    pausePlayback()
+                }
+
+                override fun onSkipToNext() {
+                    sendBroadcast(Intent(ACTION_NEXT).setPackage(packageName))
+                }
+
+                override fun onSkipToPrevious() {
+                    sendBroadcast(Intent(ACTION_PREV).setPackage(packageName))
+                }
+
+                override fun onStop() {
+                    saveCurrentPosition()
+                    stopAndDismissNotification()
+                }
+
+                override fun onSeekTo(pos: Long) {
+                    seekTo(pos.toInt())
+                }
+            })
+            isActive = true
+        }
+    }
+
+    private fun restoreLastMetadata() {
+        val lastUri = prefs.getString("last_uri", null)
+        if (!lastUri.isNullOrBlank()) {
+            currentUriString = lastUri
+            currentTitle = prefs.getString("last_title", "Q&R Music") ?: "Q&R Music"
+            currentArtist = prefs.getString("last_artist", "ملف صوتي") ?: "ملف صوتي"
+            pendingSeekPosition = prefs.getInt("last_position_ms", 0).coerceAtLeast(0)
+        }
+    }
+
+    fun saveCurrentPosition() {
+        val pos = getCurrentPosition()
+        if (pos > 0) {
+            pendingSeekPosition = pos
+            prefs.edit().putInt("last_position_ms", pos).apply()
+        }
+    }
+
+    fun getRestoredPosition(): Int {
+        val mpPos = try { mediaPlayer?.currentPosition ?: 0 } catch (_: Exception) { 0 }
+        return if (mpPos > 0) mpPos else pendingSeekPosition
     }
 
     fun playUri(
@@ -85,12 +149,21 @@ class PlaybackService : Service() {
         uriString: String,
         title: String,
         artist: String = "ملف صوتي",
-        cover: Bitmap? = null
+        cover: Bitmap? = null,
+        startFromMs: Int = 0
     ) {
         currentUriString = uriString
         currentTitle = title.ifBlank { "مقطع صوتي" }
         currentArtist = artist.ifBlank { "ملف صوتي" }
         currentCoverBitmap = cover
+        pendingSeekPosition = startFromMs.coerceAtLeast(0)
+
+        prefs.edit()
+            .putString("last_uri", uriString)
+            .putString("last_title", currentTitle)
+            .putString("last_artist", currentArtist)
+            .putInt("last_position_ms", pendingSeekPosition)
+            .apply()
 
         releasePlayerOnly()
 
@@ -106,11 +179,16 @@ class PlaybackService : Service() {
                 setOnPreparedListener { player ->
                     setupAudioEffects(player.audioSessionId)
                     applyPlaybackSpeed(speed)
+                    if (pendingSeekPosition > 0 && pendingSeekPosition < player.duration) {
+                        player.seekTo(pendingSeekPosition)
+                    }
                     player.start()
                     showOrUpdateNotification()
                     onStateChanged?.invoke()
                 }
                 setOnCompletionListener {
+                    prefs.edit().putInt("last_position_ms", 0).apply()
+                    pendingSeekPosition = 0
                     showOrUpdateNotification()
                     onStateChanged?.invoke()
                     onTrackEnded?.invoke()
@@ -128,17 +206,30 @@ class PlaybackService : Service() {
         }
     }
 
-    fun resumePlayback() {
-        val mp = mediaPlayer ?: return
-        try {
-            if (!mp.isPlaying) {
-                applyPlaybackSpeed(speed)
-                mp.start()
-                showOrUpdateNotification()
-                onStateChanged?.invoke()
+    fun resumeOrPrepareLast() {
+        val mp = mediaPlayer
+        if (mp != null) {
+            try {
+                if (!mp.isPlaying) {
+                    applyPlaybackSpeed(speed)
+                    mp.start()
+                    showOrUpdateNotification()
+                    onStateChanged?.invoke()
+                }
+                return
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
+
+        val uri = currentUriString ?: prefs.getString("last_uri", null)
+        if (!uri.isNullOrBlank()) {
+            val pos = prefs.getInt("last_position_ms", pendingSeekPosition).coerceAtLeast(0)
+            playUri(this, uri, currentTitle, currentArtist, currentCoverBitmap, pos)
+        }
+    }
+
+    fun resumePlayback() {
+        resumeOrPrepareLast()
     }
 
     fun pausePlayback() {
@@ -146,6 +237,7 @@ class PlaybackService : Service() {
         try {
             if (mp.isPlaying) {
                 mp.pause()
+                saveCurrentPosition()
                 showOrUpdateNotification()
                 onStateChanged?.invoke()
             }
@@ -154,6 +246,7 @@ class PlaybackService : Service() {
     }
 
     fun stopAndDismissNotification() {
+        saveCurrentPosition()
         try {
             mediaPlayer?.let {
                 if (it.isPlaying) it.stop()
@@ -187,9 +280,10 @@ class PlaybackService : Service() {
 
     fun getCurrentPosition(): Int {
         return try {
-            mediaPlayer?.currentPosition ?: 0
+            val cur = mediaPlayer?.currentPosition ?: 0
+            if (cur > 0) cur else pendingSeekPosition
         } catch (_: Exception) {
-            0
+            pendingSeekPosition
         }
     }
 
@@ -202,8 +296,11 @@ class PlaybackService : Service() {
     }
 
     fun seekTo(positionMs: Int) {
+        val target = positionMs.coerceAtLeast(0)
+        pendingSeekPosition = target
+        prefs.edit().putInt("last_position_ms", target).apply()
         try {
-            mediaPlayer?.seekTo(positionMs.coerceAtLeast(0))
+            mediaPlayer?.seekTo(target)
             onStateChanged?.invoke()
         } catch (_: Exception) {
         }
@@ -404,13 +501,19 @@ class PlaybackService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val playPauseSymbol = if (isPlaying()) "❚❚" else "▶"
+        val playPauseIcon = if (isPlaying()) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play
+        val playPauseLabel = if (isPlaying()) "إيقاف" else "تشغيل"
         val smallIconRes = resources.getIdentifier("ic_launcher", "mipmap", packageName)
             .takeIf { it != 0 } ?: android.R.drawable.ic_media_play
+
+        val mediaStyle = MediaStyle()
+            .setShowActionsInCompactView(0, 1, 2)
+        mediaSession?.sessionToken?.let { mediaStyle.setMediaSession(it) }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(currentTitle)
             .setContentText(currentArtist)
+            .setSubText("Q&R Music")
             .setSmallIcon(smallIconRes)
             .setContentIntent(contentPendingIntent)
             .setDeleteIntent(stopDismissPendingIntent)
@@ -418,10 +521,11 @@ class PlaybackService : Service() {
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(0, "|◀", prevPendingIntent)
-            .addAction(0, playPauseSymbol, playPausePendingIntent)
-            .addAction(0, "▶|", nextPendingIntent)
-            .addAction(0, "✕", stopDismissPendingIntent)
+            .setStyle(mediaStyle)
+            .addAction(R.drawable.ic_qsy_prev, "السابق", prevPendingIntent)
+            .addAction(playPauseIcon, playPauseLabel, playPausePendingIntent)
+            .addAction(R.drawable.ic_qsy_next, "التالي", nextPendingIntent)
+            .addAction(R.drawable.ic_qsy_close, "إغلاق", stopDismissPendingIntent)
 
         currentCoverBitmap?.let { builder.setLargeIcon(it) }
 
@@ -445,12 +549,16 @@ class PlaybackService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
+        saveCurrentPosition()
         if (!isPlaying()) {
             stopAndDismissNotification()
         }
     }
 
     override fun onDestroy() {
+        saveCurrentPosition()
+        mediaSession?.release()
+        mediaSession = null
         stopAndDismissNotification()
         super.onDestroy()
     }
