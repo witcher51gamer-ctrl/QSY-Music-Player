@@ -32,7 +32,7 @@ class PlaybackService : Service() {
     private var bassBoost: BassBoost? = null
     private var reverb: EnvironmentalReverb? = null
 
-    private var currentTitle: String = "QSY Music"
+    private var currentTitle: String = "Q&R Music"
     private var currentArtist: String = "ملف صوتي"
     private var currentUriString: String? = null
     private var currentCoverBitmap: Bitmap? = null
@@ -432,7 +432,7 @@ class PlaybackService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "QSY Music",
+                "Q&R Music",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "عناصر تحكم الصوت"
