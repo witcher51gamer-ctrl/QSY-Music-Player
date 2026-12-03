@@ -51,7 +51,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Tabs: Tracks / Video Sound / Folders / Playlists / Favorites -->
+    <!-- Tabs: Tracks / Video Sound / Albums / Folders / Playlists / Favorites -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -83,6 +83,17 @@
                 android:background="@drawable/bg_pill_dark"
                 android:paddingHorizontal="14dp"
                 android:text="▶ صوت فيديو"
+                android:textColor="#E2E2EC"
+                android:textSize="11sp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnTabAlbums"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:paddingHorizontal="14dp"
+                android:text="💿 الألبومات"
                 android:textColor="#E2E2EC"
                 android:textSize="11sp" />
 
@@ -167,7 +178,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Library / Folders / Playlists List -->
+    <!-- Library / Albums / Folders / Playlists List -->
     <LinearLayout
         android:id="@+id/listContainer"
         android:layout_width="match_parent"
