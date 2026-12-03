@@ -51,6 +51,7 @@ data class MediaItem(
     val rawTitle: String,
     val cleanTitle: String,
     val artist: String,
+    val albumName: String,
     val folderName: String,
     val durationMs: Long,
     val sizeBytes: Long,
@@ -58,13 +59,14 @@ data class MediaItem(
     val isVideo: Boolean
 )
 
-data class FolderGroup(
+data class GroupBucket(
     val name: String,
+    val subtitle: String,
     val items: List<MediaItem>
 )
 
 enum class TabMode {
-    AUDIO, VIDEOS, FOLDERS, PLAYLISTS, FAVORITES
+    AUDIO, VIDEOS, ALBUMS, FOLDERS, PLAYLISTS, FAVORITES
 }
 
 enum class RepeatMode {
@@ -92,11 +94,13 @@ class MainActivity : AppCompatActivity() {
     private var allAudio: List<MediaItem> = emptyList()
     private var allVideos: List<MediaItem> = emptyList()
     private var displayedItems: List<MediaItem> = emptyList()
-    private var displayedFolders: List<FolderGroup> = emptyList()
+    private var displayedAlbums: List<GroupBucket> = emptyList()
+    private var displayedFolders: List<GroupBucket> = emptyList()
     private var playlistNamesDisplay: List<String> = emptyList()
 
     private var currentTab: TabMode = TabMode.AUDIO
-    private var selectedFolder: FolderGroup? = null
+    private var selectedAlbum: GroupBucket? = null
+    private var selectedFolder: GroupBucket? = null
     private var selectedCustomPlaylist: String? = null
     private var activeQueue: List<MediaItem> = emptyList()
     private var currentIndex: Int = -1
@@ -116,6 +120,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var btnTabAudio: Button
     private lateinit var btnTabVideos: Button
+    private lateinit var btnTabAlbums: Button
     private lateinit var btnTabFolders: Button
     private lateinit var btnTabPlaylists: Button
     private lateinit var btnTabFav: Button
@@ -222,6 +227,7 @@ class MainActivity : AppCompatActivity() {
 
         btnTabAudio = findViewById(R.id.btnTabAudio)
         btnTabVideos = findViewById(R.id.btnTabVideos)
+        btnTabAlbums = findViewById(R.id.btnTabAlbums)
         btnTabFolders = findViewById(R.id.btnTabFolders)
         btnTabPlaylists = findViewById(R.id.btnTabPlaylists)
         btnTabFav = findViewById(R.id.btnTabFav)
@@ -268,6 +274,7 @@ class MainActivity : AppCompatActivity() {
 
         btnTabAudio.setOnClickListener { switchTab(TabMode.AUDIO) }
         btnTabVideos.setOnClickListener { switchTab(TabMode.VIDEOS) }
+        btnTabAlbums.setOnClickListener { switchTab(TabMode.ALBUMS) }
         btnTabFolders.setOnClickListener { switchTab(TabMode.FOLDERS) }
         btnTabPlaylists.setOnClickListener { switchTab(TabMode.PLAYLISTS) }
         btnTabFav.setOnClickListener { switchTab(TabMode.FAVORITES) }
@@ -287,6 +294,7 @@ class MainActivity : AppCompatActivity() {
         btnShuffleAll.setOnClickListener {
             val pool = when (currentTab) {
                 TabMode.VIDEOS -> allVideos
+                TabMode.ALBUMS -> selectedAlbum?.items ?: allAudio
                 TabMode.FOLDERS -> selectedFolder?.items ?: allAudio
                 TabMode.PLAYLISTS -> getCurrentPlaylistItems() ?: allAudio
                 TabMode.FAVORITES -> (allAudio + allVideos).filter { isFavorite(it.uriString) }
@@ -477,6 +485,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun switchTab(tab: TabMode) {
         currentTab = tab
+        if (tab != TabMode.ALBUMS) selectedAlbum = null
         if (tab != TabMode.FOLDERS) selectedFolder = null
         if (tab != TabMode.PLAYLISTS) selectedCustomPlaylist = null
         updateTabButtonsUi()
@@ -487,6 +496,7 @@ class MainActivity : AppCompatActivity() {
         val tabs = listOf(
             TabMode.AUDIO to btnTabAudio,
             TabMode.VIDEOS to btnTabVideos,
+            TabMode.ALBUMS to btnTabAlbums,
             TabMode.FOLDERS to btnTabFolders,
             TabMode.PLAYLISTS to btnTabPlaylists,
             TabMode.FAVORITES to btnTabFav
@@ -611,6 +621,7 @@ class MainActivity : AppCompatActivity() {
         if (!isVideo) {
             projection.add(MediaStore.Audio.AudioColumns.TITLE)
             projection.add(MediaStore.Audio.AudioColumns.ARTIST)
+            projection.add(MediaStore.Audio.AudioColumns.ALBUM)
         } else {
             projection.add(MediaStore.Video.VideoColumns.ARTIST)
         }
@@ -637,6 +648,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     cursor.getColumnIndex(MediaStore.Video.VideoColumns.ARTIST)
                 }
+                val albumCol = if (!isVideo) cursor.getColumnIndex(MediaStore.Audio.AudioColumns.ALBUM) else -1
                 val durCol = cursor.getColumnIndex(MediaStore.MediaColumns.DURATION)
                 val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
                 val dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
@@ -656,6 +668,7 @@ class MainActivity : AppCompatActivity() {
                         displayName
                     }
                     val artistRaw = if (artistCol >= 0) cursor.getString(artistCol) ?: "" else ""
+                    val albumRaw = if (albumCol >= 0) cursor.getString(albumCol) ?: "" else ""
                     val durationMs = if (durCol >= 0) cursor.getLong(durCol) else 0L
                     val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
                     val dateSec = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
@@ -674,6 +687,7 @@ class MainActivity : AppCompatActivity() {
                     val contentUri = Uri.withAppendedPath(collection, id.toString())
                     val cleanedTitle = sanitizeMediaTitle(rawTitle.ifBlank { displayName })
                     val cleanedArtist = sanitizeArtistName(artistRaw, isVideo)
+                    val cleanedAlbum = sanitizeAlbumName(albumRaw, folder, isVideo)
 
                     result.add(
                         MediaItem(
@@ -682,6 +696,7 @@ class MainActivity : AppCompatActivity() {
                             rawTitle = rawTitle,
                             cleanTitle = cleanedTitle,
                             artist = cleanedArtist,
+                            albumName = cleanedAlbum,
                             folderName = folder,
                             durationMs = durationMs,
                             sizeBytes = sizeBytes,
@@ -740,6 +755,20 @@ class MainActivity : AppCompatActivity() {
         return clean
     }
 
+    private fun sanitizeAlbumName(raw: String, fallbackFolder: String, isVideo: Boolean): String {
+        var clean = raw.trim()
+        if (clean.contains("%")) {
+            try {
+                clean = URLDecoder.decode(clean, "UTF-8")
+            } catch (_: Exception) {
+            }
+        }
+        if (clean.isBlank() || clean.equals("<unknown>", ignoreCase = true) || clean == "unknown") {
+            return if (isVideo) fallbackFolder else "ألبوم عام"
+        }
+        return clean
+    }
+
     private fun refreshCurrentView() {
         val query = etSearch.text?.toString()?.trim()?.lowercase(Locale.getDefault()).orEmpty()
 
@@ -756,12 +785,53 @@ class MainActivity : AppCompatActivity() {
                 showItemsList(displayedItems, showBackRow = false)
             }
 
+            TabMode.ALBUMS -> {
+                val activeAlbum = selectedAlbum
+                if (activeAlbum == null) {
+                    val grouped = (allAudio + allVideos)
+                        .groupBy { it.albumName }
+                        .map { (name, items) ->
+                            val sortedItems = applySort(items)
+                            val mainArtist = sortedItems.firstOrNull()?.artist ?: "ألبوم"
+                            GroupBucket(
+                                name = name,
+                                subtitle = "$mainArtist • ${sortedItems.size} مقطع",
+                                items = sortedItems
+                            )
+                        }
+                        .sortedBy { it.name.lowercase(Locale.getDefault()) }
+
+                    displayedAlbums = if (query.isEmpty()) {
+                        grouped
+                    } else {
+                        grouped.filter {
+                            it.name.lowercase(Locale.getDefault()).contains(query) ||
+                                it.subtitle.lowercase(Locale.getDefault()).contains(query)
+                        }
+                    }
+                    displayedItems = emptyList()
+                    tvCount.text = "${displayedAlbums.size} ألبوم"
+                    showBucketsList(displayedAlbums, iconPrefix = "💿")
+                } else {
+                    displayedItems = applySort(filterItems(activeAlbum.items, query))
+                    tvCount.text = "${activeAlbum.name} (${displayedItems.size})"
+                    showItemsList(displayedItems, showBackRow = true, backLabel = "↩ رجوع إلى الألبومات")
+                }
+            }
+
             TabMode.FOLDERS -> {
                 val activeFolder = selectedFolder
                 if (activeFolder == null) {
                     val grouped = (allAudio + allVideos)
                         .groupBy { it.folderName }
-                        .map { (name, items) -> FolderGroup(name, applySort(items)) }
+                        .map { (name, items) ->
+                            val sortedItems = applySort(items)
+                            GroupBucket(
+                                name = name,
+                                subtitle = "${sortedItems.size} ملف",
+                                items = sortedItems
+                            )
+                        }
                         .sortedBy { it.name.lowercase(Locale.getDefault()) }
 
                     displayedFolders = if (query.isEmpty()) {
@@ -771,7 +841,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     displayedItems = emptyList()
                     tvCount.text = "${displayedFolders.size} مجلد"
-                    showFoldersList(displayedFolders)
+                    showBucketsList(displayedFolders, iconPrefix = "📁")
                 } else {
                     displayedItems = applySort(filterItems(activeFolder.items, query))
                     tvCount.text = "${activeFolder.name} (${displayedItems.size})"
@@ -820,6 +890,7 @@ class MainActivity : AppCompatActivity() {
         return source.filter {
             it.cleanTitle.lowercase(Locale.getDefault()).contains(query) ||
                 it.artist.lowercase(Locale.getDefault()).contains(query) ||
+                it.albumName.lowercase(Locale.getDefault()).contains(query) ||
                 it.folderName.lowercase(Locale.getDefault()).contains(query)
         }
     }
@@ -853,11 +924,11 @@ class MainActivity : AppCompatActivity() {
         listTracks.adapter = buildRowAdapter(rows)
     }
 
-    private fun showFoldersList(folders: List<FolderGroup>) {
-        val rows = folders.map { folder ->
+    private fun showBucketsList(buckets: List<GroupBucket>, iconPrefix: String) {
+        val rows = buckets.map { bucket ->
             RowEntry(
-                primary = "📁 ${folder.name}",
-                secondary = "${folder.items.size} ملف"
+                primary = "$iconPrefix ${bucket.name}",
+                secondary = bucket.subtitle
             )
         }
         listTracks.adapter = buildRowAdapter(rows)
@@ -905,6 +976,7 @@ class MainActivity : AppCompatActivity() {
                 val activeUri = currentPlayingItem?.uriString
                 val isCurrentPlayingRow = !row.isBack &&
                     !row.isCreatePlaylist &&
+                    currentTab != TabMode.ALBUMS &&
                     currentTab != TabMode.FOLDERS &&
                     (currentTab != TabMode.PLAYLISTS || selectedCustomPlaylist != null) &&
                     displayedItems.getOrNull(if (hasBackRow()) position - 1 else position)?.uriString == activeUri
@@ -925,12 +997,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hasBackRow(): Boolean {
-        return (currentTab == TabMode.FOLDERS && selectedFolder != null) ||
+        return (currentTab == TabMode.ALBUMS && selectedAlbum != null) ||
+            (currentTab == TabMode.FOLDERS && selectedFolder != null) ||
             (currentTab == TabMode.PLAYLISTS && selectedCustomPlaylist != null)
     }
 
     private fun handleItemClick(position: Int) {
         when (currentTab) {
+            TabMode.ALBUMS -> {
+                if (selectedAlbum == null) {
+                    val album = displayedAlbums.getOrNull(position) ?: return
+                    selectedAlbum = album
+                    refreshCurrentView()
+                } else {
+                    if (position == 0) {
+                        selectedAlbum = null
+                        refreshCurrentView()
+                        return
+                    }
+                    val item = displayedItems.getOrNull(position - 1) ?: return
+                    startPlaybackFromList(displayedItems, item)
+                }
+            }
+
             TabMode.FOLDERS -> {
                 if (selectedFolder == null) {
                     val folder = displayedFolders.getOrNull(position) ?: return
@@ -994,6 +1083,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             position
         }
+        if (currentTab == TabMode.ALBUMS && selectedAlbum == null) return
         if (currentTab == TabMode.FOLDERS && selectedFolder == null) return
         if (currentTab == TabMode.PLAYLISTS && selectedCustomPlaylist == null) return
 
@@ -1074,7 +1164,7 @@ class MainActivity : AppCompatActivity() {
         val cover = extractCoverBitmap(item.uriString) ?: generateDefaultCover(item.cleanTitle)
         ivCover.setImageBitmap(cover)
         tvCurrentTrack.text = item.cleanTitle
-        tvStatus.text = "${item.artist} • ${item.folderName}"
+        tvStatus.text = "${item.artist} • ${item.albumName}"
         updateFavButtonUi()
 
         val svc = playbackService
