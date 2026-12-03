@@ -907,7 +907,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(180, 180).apply {
                 topMargin = 16
             }
-            scaleType = ImageView.ScaleType.centerCrop
+            scaleType = ImageView.ScaleType.CENTER_CROP
             setImageBitmap(getTrackCoverBitmap(item, 256))
         }
 
@@ -993,7 +993,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(180, 180).apply {
                 topMargin = 16
             }
-            scaleType = ImageView.ScaleType.centerCrop
+            scaleType = ImageView.ScaleType.CENTER_CROP
             setImageBitmap(getAlbumCoverBitmap(bucket.key, bucket.items, 256))
         }
 
