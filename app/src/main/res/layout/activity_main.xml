@@ -5,13 +5,32 @@
     android:layout_height="match_parent"
     android:background="#08080B">
 
+    <!-- Custom Studio Wallpaper Layer -->
+    <ImageView
+        android:id="@+id/ivWallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="خلفية الثيم المخصصة"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <!-- Light / Dark Shade Overlay (1% to 100%) -->
+    <View
+        android:id="@+id/vWallpaperShade"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#08080B"
+        android:visibility="gone" />
+
     <!-- Main Classic Library Screen -->
     <LinearLayout
         android:id="@+id/rootLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:paddingHorizontal="10dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
 
         <!-- Top Classic Bar -->
         <LinearLayout
@@ -26,10 +45,22 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:letterSpacing="0.05"
+                android:letterSpacing="0.04"
                 android:text="Q&amp;R Music"
                 android:textColor="#FFFFFF"
                 android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnWallpaperStudio"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:paddingHorizontal="10dp"
+                android:text="ثيم صورة"
+                android:textColor="#F3B340"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <androidx.appcompat.widget.AppCompatButton
@@ -38,7 +69,7 @@
                 android:layout_height="32dp"
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_pill_dark"
-                android:paddingHorizontal="11dp"
+                android:paddingHorizontal="10dp"
                 android:text="داكن"
                 android:textColor="#E59A24"
                 android:textSize="11sp"
@@ -49,7 +80,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_pill_dark"
-                android:paddingHorizontal="11dp"
+                android:paddingHorizontal="10dp"
                 android:paddingVertical="6dp"
                 android:text="0"
                 android:textColor="#E59A24"
@@ -57,11 +88,106 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Collapsible Wallpaper Controls (1% to 100% Shade & Blur) -->
+        <LinearLayout
+            android:id="@+id/wallpaperStudioPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnPickWallpaper"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pill_bronze"
+                    android:text="اختيار صورة من الاستوديو"
+                    android:textColor="#08080B"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnClearWallpaper"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:paddingHorizontal="12dp"
+                    android:text="إزالة الصورة"
+                    android:textColor="#E2E2EC"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvShadeLabel"
+                    android:layout_width="110dp"
+                    android:layout_height="wrap_content"
+                    android:text="القتامة: 65%"
+                    android:textColor="#F3B340"
+                    android:textSize="11sp" />
+
+                <SeekBar
+                    android:id="@+id/seekWallpaperShade"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="100"
+                    android:min="1"
+                    android:progress="65"
+                    android:progressTint="#E59A24"
+                    android:thumbTint="#E59A24" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvBlurLabel"
+                    android:layout_width="110dp"
+                    android:layout_height="wrap_content"
+                    android:text="الضبابية: 25%"
+                    android:textColor="#F3B340"
+                    android:textSize="11sp" />
+
+                <SeekBar
+                    android:id="@+id/seekWallpaperBlur"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:max="100"
+                    android:min="1"
+                    android:progress="25"
+                    android:progressTint="#E59A24"
+                    android:thumbTint="#E59A24" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- Classic Tabs -->
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -72,7 +198,7 @@
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnTabAudio"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="35dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_pill_bronze"
                     android:paddingHorizontal="14dp"
@@ -84,7 +210,7 @@
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnTabPlaylists"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="35dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_pill_dark"
                     android:paddingHorizontal="14dp"
@@ -95,7 +221,7 @@
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnTabAlbums"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="35dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_pill_dark"
                     android:paddingHorizontal="14dp"
@@ -106,7 +232,7 @@
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnTabFolders"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="35dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_pill_dark"
                     android:paddingHorizontal="14dp"
@@ -117,7 +243,7 @@
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnTabVideos"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="35dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_pill_dark"
                     android:paddingHorizontal="14dp"
@@ -128,7 +254,7 @@
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnTabFav"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="35dp"
                     android:background="@drawable/bg_pill_dark"
                     android:paddingHorizontal="14dp"
                     android:text="المفضلة"
@@ -141,14 +267,14 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <EditText
                 android:id="@+id/etSearch"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_card"
@@ -157,13 +283,13 @@
                 android:paddingHorizontal="12dp"
                 android:singleLine="true"
                 android:textColor="#FFFFFF"
-                android:textColorHint="#7A7A88"
+                android:textColorHint="#8E8E9E"
                 android:textSize="12sp" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnSort"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_pill_dark"
                 android:paddingHorizontal="11dp"
@@ -175,7 +301,7 @@
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnShuffleAll"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:background="@drawable/bg_pill_dark"
                 android:paddingHorizontal="12dp"
                 android:text="خلط"
@@ -184,33 +310,28 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Classic List Container -->
-        <LinearLayout
-            android:id="@+id/listContainer"
+        <!-- Full-Width Open List Screen (60 FPS Smooth Scrolling) -->
+        <ListView
+            android:id="@+id/listTracks"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="6dp">
-
-            <ListView
-                android:id="@+id/listTracks"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:divider="#1A1A22"
-                android:dividerHeight="1dp"
-                android:scrollbars="none" />
-        </LinearLayout>
+            android:divider="@android:color/transparent"
+            android:dividerHeight="4dp"
+            android:layerType="hardware"
+            android:overScrollMode="never"
+            android:scrollbars="none"
+            android:scrollingCache="false" />
 
         <!-- Classic Bottom Player Bar -->
         <LinearLayout
             android:id="@+id/playerPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_card"
+            android:layerType="hardware"
             android:orientation="vertical"
             android:paddingHorizontal="12dp"
             android:paddingTop="10dp"
@@ -262,7 +383,7 @@
                         android:layout_marginTop="2dp"
                         android:singleLine="true"
                         android:text="جاهز • اضغط لفتح المشغل الكلاسيكي"
-                        android:textColor="#9A9AA6"
+                        android:textColor="#A4A4B2"
                         android:textSize="11sp" />
                 </LinearLayout>
 
@@ -301,7 +422,7 @@
                     android:layout_width="42dp"
                     android:layout_height="wrap_content"
                     android:text="00:00"
-                    android:textColor="#B8B8C4"
+                    android:textColor="#C2C2CE"
                     android:textSize="10sp" />
 
                 <SeekBar
@@ -318,7 +439,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:text="00:00"
-                    android:textColor="#B8B8C4"
+                    android:textColor="#C2C2CE"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -494,7 +615,8 @@
             android:layout_height="560dp"
             android:layout_gravity="center"
             android:alpha="0.72"
-            android:background="@drawable/bg_ambient_glow" />
+            android:background="@drawable/bg_ambient_glow"
+            android:layerType="hardware" />
 
         <LinearLayout
             android:layout_width="match_parent"
