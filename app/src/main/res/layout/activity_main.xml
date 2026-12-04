@@ -5,6 +5,15 @@
     android:layout_height="match_parent"
     android:background="#0B0C10">
 
+    <!-- توهج الإضاءة الخلفية -->
+    <ImageView
+        android:id="@+id/ivAmbientGlow"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:src="@drawable/bg_ambient_glow" />
+
     <!-- الشاشة الرئيسية للمكتبة -->
     <LinearLayout
         android:id="@+id/mainLibraryContainer"
@@ -51,7 +60,7 @@
                 android:id="@+id/btnRefreshSongs"
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
-                android:backgroundTint="#1E2433"
+                android:background="@drawable/bg_pill_dark"
                 android:text="تحديث"
                 android:textColor="#38BDF8"
                 android:textSize="12sp" />
@@ -71,7 +80,7 @@
                 android:layout_height="36dp"
                 android:layout_marginEnd="4dp"
                 android:layout_weight="1"
-                android:backgroundTint="#2563EB"
+                android:background="@drawable/bg_pill_bronze"
                 android:text="المسارات"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp" />
@@ -82,7 +91,7 @@
                 android:layout_height="36dp"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
-                android:backgroundTint="#171B24"
+                android:background="@drawable/bg_pill_dark"
                 android:text="المجلدات"
                 android:textColor="#CBD5E1"
                 android:textSize="12sp" />
@@ -93,7 +102,7 @@
                 android:layout_height="36dp"
                 android:layout_marginStart="4dp"
                 android:layout_weight="1"
-                android:backgroundTint="#171B24"
+                android:background="@drawable/bg_pill_dark"
                 android:text="المفضلة"
                 android:textColor="#CBD5E1"
                 android:textSize="12sp" />
@@ -106,7 +115,7 @@
             android:layout_height="42dp"
             android:layout_marginHorizontal="14dp"
             android:layout_marginBottom="6dp"
-            android:background="#151922"
+            android:background="@drawable/bg_card"
             android:hint="بحث عن مقطع أو مجلد..."
             android:imeOptions="actionSearch"
             android:inputType="text"
@@ -116,7 +125,7 @@
             android:textColorHint="#6B7280"
             android:textSize="13sp" />
 
-        <!-- أزرار تشغيل الكل وعشوائي بأيقونات فقط -->
+        <!-- أزرار تشغيل الكل وعشوائي بأيقونات QSY فقط -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -130,21 +139,21 @@
                 android:layout_width="40dp"
                 android:layout_height="36dp"
                 android:layout_marginEnd="8dp"
-                android:background="#1E2433"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_media_play" />
+                android:src="@drawable/ic_qsy_play" />
 
             <ImageButton
                 android:id="@+id/btnShufflePlay"
                 android:layout_width="40dp"
                 android:layout_height="36dp"
-                android:background="#1E2433"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_menu_sort_by_size" />
+                android:src="@drawable/ic_qsy_shuffle" />
         </LinearLayout>
 
         <!-- قائمة العناصر -->
@@ -184,11 +193,11 @@
                 android:id="@+id/ivMiniArt"
                 android:layout_width="42dp"
                 android:layout_height="42dp"
-                android:background="#262C3A"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="9dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_media_play" />
+                android:src="@drawable/ic_qsy_play" />
 
             <LinearLayout
                 android:id="@+id/miniTrackInfoArea"
@@ -227,32 +236,32 @@
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:layout_marginEnd="4dp"
-                android:background="#232938"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="7dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_media_previous" />
+                android:src="@drawable/ic_qsy_prev" />
 
             <ImageButton
                 android:id="@+id/btnPlayPause"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:layout_marginEnd="4dp"
-                android:background="#2563EB"
+                android:background="@drawable/bg_pill_bronze"
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_media_play" />
+                android:src="@drawable/ic_qsy_play" />
 
             <ImageButton
                 android:id="@+id/btnNextTrack"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:background="#232938"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="7dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_media_next" />
+                android:src="@drawable/ic_qsy_next" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -281,11 +290,11 @@
                 android:id="@+id/btnCloseFullPlayer"
                 android:layout_width="38dp"
                 android:layout_height="38dp"
-                android:background="#1A1F2B"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_menu_close_clear_cancel" />
+                android:src="@drawable/ic_qsy_close" />
 
             <TextView
                 android:layout_width="0dp"
@@ -300,7 +309,7 @@
                 android:id="@+id/btnFullFavorite"
                 android:layout_width="38dp"
                 android:layout_height="38dp"
-                android:background="#1A1F2B"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:scaleType="centerInside"
@@ -325,7 +334,7 @@
                 android:contentDescription="@null"
                 android:padding="56dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_media_play" />
+                android:src="@drawable/ic_qsy_play" />
         </com.google.android.material.card.MaterialCardView>
 
         <!-- اسم المقطع والفنان -->
@@ -386,7 +395,7 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- أزرار التحكم الأساسية بأيقونات فقط -->
+        <!-- أزرار التحكم الأساسية بأيقونات QSY فقط -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -399,55 +408,55 @@
                 android:layout_width="42dp"
                 android:layout_height="42dp"
                 android:layout_marginHorizontal="6dp"
-                android:background="#1A1F2B"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="9dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_menu_sort_by_size" />
+                android:src="@drawable/ic_qsy_shuffle" />
 
             <ImageButton
                 android:id="@+id/btnFullPrev"
                 android:layout_width="46dp"
                 android:layout_height="46dp"
                 android:layout_marginHorizontal="6dp"
-                android:background="#1E2534"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="10dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_media_previous" />
+                android:src="@drawable/ic_qsy_prev" />
 
             <ImageButton
                 android:id="@+id/btnFullPlayPause"
                 android:layout_width="56dp"
                 android:layout_height="56dp"
                 android:layout_marginHorizontal="10dp"
-                android:background="#2563EB"
+                android:background="@drawable/bg_pill_bronze"
                 android:contentDescription="@null"
                 android:padding="12dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_media_play" />
+                android:src="@drawable/ic_qsy_play" />
 
             <ImageButton
                 android:id="@+id/btnFullNext"
                 android:layout_width="46dp"
                 android:layout_height="46dp"
                 android:layout_marginHorizontal="6dp"
-                android:background="#1E2534"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="10dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_media_next" />
+                android:src="@drawable/ic_qsy_next" />
 
             <ImageButton
                 android:id="@+id/btnFullRepeat"
                 android:layout_width="42dp"
                 android:layout_height="42dp"
                 android:layout_marginHorizontal="6dp"
-                android:background="#1A1F2B"
+                android:background="@drawable/bg_pill_dark"
                 android:contentDescription="@null"
                 android:padding="9dp"
                 android:scaleType="centerInside"
-                android:src="@android:drawable/ic_menu_rotate" />
+                android:src="@drawable/ic_qsy_repeat" />
         </LinearLayout>
 
     </LinearLayout>
