@@ -213,7 +213,9 @@ class MusicPlaybackService : Service() {
             val safePos = positionMs.coerceIn(0, player.duration.coerceAtLeast(0))
             player.seekTo(safePos)
             notifyListener()
-        } catch (_: Exception) = Unit
+        } catch (_: Exception) {
+            // تجاهل خطأ الإزاحة
+        }
     }
 
     fun isShuffleEnabled(): Boolean = isShuffle
@@ -264,7 +266,11 @@ class MusicPlaybackService : Service() {
         val togglePendingIntent = actionPendingIntent(ACTION_TOGGLE_PLAY_PAUSE, 2)
         val nextPendingIntent = actionPendingIntent(ACTION_NEXT, 3)
 
-        val toggleIcon = if (playing) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play
+        val toggleIcon = if (playing) {
+            R.drawable.ic_qsy_pause
+        } else {
+            R.drawable.ic_qsy_play
+        }
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_qsy_play)
@@ -320,7 +326,9 @@ class MusicPlaybackService : Service() {
         mediaPlayer?.run {
             try {
                 if (isPlaying) stop()
-            } catch (_: Exception) = Unit
+            } catch (_: Exception) {
+                // تجاهل خطأ الإيقاف
+            }
             reset()
             release()
         }
