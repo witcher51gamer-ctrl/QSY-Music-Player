@@ -351,16 +351,16 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
     }
 
     private fun updateTabVisuals() {
-        btnTabSongs.setBackgroundColor(if (activeTab == LibraryTab.SONGS) 0xFF2563EB.toInt() else 0xFF171B24.toInt())
-        btnTabFolders.setBackgroundColor(if (activeTab == LibraryTab.FOLDERS) 0xFF2563EB.toInt() else 0xFF171B24.toInt())
-        btnTabFavorites.setBackgroundColor(if (activeTab == LibraryTab.FAVORITES) 0xFF2563EB.toInt() else 0xFF171B24.toInt())
+        btnTabSongs.setBackgroundResource(if (activeTab == LibraryTab.SONGS) R.drawable.bg_pill_bronze else R.drawable.bg_pill_dark)
+        btnTabFolders.setBackgroundResource(if (activeTab == LibraryTab.FOLDERS) R.drawable.bg_pill_bronze else R.drawable.bg_pill_dark)
+        btnTabFavorites.setBackgroundResource(if (activeTab == LibraryTab.FAVORITES) R.drawable.bg_pill_bronze else R.drawable.bg_pill_dark)
     }
 
     private fun updateControlButtonsState() {
         val shuffled = playbackService?.isShuffleEnabled() ?: false
         val repeated = playbackService?.isRepeatOneEnabled() ?: false
-        btnFullShuffle.setBackgroundColor(if (shuffled) 0xFF1D4ED8.toInt() else 0xFF1A1F2B.toInt())
-        btnFullRepeat.setBackgroundColor(if (repeated) 0xFF1D4ED8.toInt() else 0xFF1A1F2B.toInt())
+        btnFullShuffle.setBackgroundResource(if (shuffled) R.drawable.bg_pill_bronze else R.drawable.bg_pill_dark)
+        btnFullRepeat.setBackgroundResource(if (repeated) R.drawable.bg_pill_bronze else R.drawable.bg_pill_dark)
     }
 
     private fun refreshFavoriteButtonIcon() {
@@ -552,7 +552,7 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                     holder.ivThumb.setImageResource(android.R.drawable.ic_menu_agenda)
                     holder.btnEdit.visibility = View.GONE
                 } else {
-                    holder.ivThumb.setImageResource(android.R.drawable.ic_media_play)
+                    holder.ivThumb.setImageResource(R.drawable.ic_qsy_play)
                     holder.btnEdit.visibility = View.VISIBLE
                     holder.btnEdit.setOnClickListener {
                         showRenameDialog(row.trackIndex)
@@ -633,9 +633,9 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
             tvFullArtist.text = artist
 
             val playIcon = if (isPlaying) {
-                android.R.drawable.ic_media_pause
+                R.drawable.ic_qsy_pause
             } else {
-                android.R.drawable.ic_media_play
+                R.drawable.ic_qsy_play
             }
             btnPlayPause.setImageResource(playIcon)
             btnFullPlayPause.setImageResource(playIcon)
