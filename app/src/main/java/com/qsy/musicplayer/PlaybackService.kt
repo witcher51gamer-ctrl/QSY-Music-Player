@@ -4,33 +4,18 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
-import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlin.random.Random
 
-class MusicPlaybackService : Service() {
-
-    companion object {
-        const val CHANNEL_ID = "qsy_music_playback_channel"
-        const val NOTIFICATION_ID = 1001
-
-        const val ACTION_PLAY_INDEX = "com.qsy.musicplayer.action.PLAY_INDEX"
-        const val ACTION_TOGGLE_PLAY_PAUSE = "com.qsy.musicplayer.action.TOGGLE_PLAY_PAUSE"
-        const val ACTION_NEXT = "com.qsy.musicplayer.action.NEXT"
-        const val ACTION_PREV = "com.qsy.musicplayer.action.PREV"
-
-        const val EXTRA_TRACK_INDEX = "extra_track_index"
-        const val EXTRA_TRACK_URI = "extra_track_uri"
-        const val EXTRA_TRACK_TITLE = "extra_track_title"
-        const val EXTRA_TRACK_ARTIST = "extra_track_artist"
-    }
+class MusicPlaybackService : android.app.Service() {
 
     interface PlaybackListener {
         fun onPlaybackStateChanged(
@@ -48,17 +33,16 @@ class MusicPlaybackService : Service() {
     }
 
     private val binder = LocalBinder()
-    private var mediaPlayer: MediaPlayer? = null
     private var listener: PlaybackListener? = null
+    private var mediaPlayer: MediaPlayer? = null
 
-    private var trackUris: List<Uri> = emptyList()
-    private var trackTitles: MutableList<String> = mutableListOf()
-    private var trackArtists: List<String> = emptyList()
+    private val playlistUris = mutableListOf<Uri>()
+    private val playlistTitles = mutableListOf<String>()
+    private val playlistArtists = mutableListOf<String>()
 
-    private var currentIndex: Int = -1
-    private var isPlayingState: Boolean = false
-    private var shuffleEnabled: Boolean = false
-    private var repeatOneEnabled: Boolean = false
+    private var currentIndex = -1
+    private var isShuffle = false
+    private var isRepeatOne = false
 
     override fun onCreate() {
         super.onCreate()
@@ -67,74 +51,107 @@ class MusicPlaybackService : Service() {
 
     override fun onBind(intent: Intent?): IBinder = binder
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PLAY_INDEX -> {
+                val index = intent.getIntExtra(EXTRA_TRACK_INDEX, -1)
+                val uriStr = intent.getStringExtra(EXTRA_TRACK_URI)
+                val title = intent.getStringExtra(EXTRA_TRACK_TITLE)
+                val artist = intent.getStringExtra(EXTRA_TRACK_ARTIST)
+
+                if (index >= 0 && index < playlistUris.size) {
+                    if (!title.isNullOrBlank()) playlistTitles[index] = title
+                    if (!artist.isNullOrBlank()) playlistArtists[index] = artist
+                    playAt(index)
+                } else if (!uriStr.isNullOrBlank()) {
+                    val uri = Uri.parse(uriStr)
+                    playlistUris.clear()
+                    playlistTitles.clear()
+                    playlistArtists.clear()
+                    playlistUris.add(uri)
+                    playlistTitles.add(title ?: "مقطع صوتي")
+                    playlistArtists.add(artist ?: "غير معروف")
+                    playAt(0)
+                }
+            }
+            ACTION_TOGGLE_PLAY_PAUSE -> togglePlayPause()
+            ACTION_NEXT -> playNext()
+            ACTION_PREV -> playPrev()
+            ACTION_STOP -> stopPlaybackAndService()
+        }
+        return START_STICKY
+    }
+
     fun setPlaybackListener(playbackListener: PlaybackListener?) {
         listener = playbackListener
         notifyListener()
     }
 
     fun updatePlaylist(uris: List<Uri>, titles: List<String>, artists: List<String>) {
-        trackUris = uris
-        trackTitles = titles.toMutableList()
-        trackArtists = artists
+        playlistUris.clear()
+        playlistTitles.clear()
+        playlistArtists.clear()
+
+        playlistUris.addAll(uris)
+        playlistTitles.addAll(titles)
+        playlistArtists.addAll(artists)
+
+        if (currentIndex >= playlistUris.size) {
+            currentIndex = -1
+        }
+        notifyListener()
     }
 
     fun updateTrackTitle(index: Int, newTitle: String) {
-        if (index in trackTitles.indices) {
-            trackTitles[index] = newTitle
+        if (index in playlistTitles.indices && newTitle.isNotBlank()) {
+            playlistTitles[index] = newTitle
             if (index == currentIndex) {
-                showOrUpdateNotification()
-                notifyListener()
+                pushForegroundNotification()
             }
+            notifyListener()
         }
     }
 
-    fun setShuffleEnabled(enabled: Boolean) {
-        shuffleEnabled = enabled
-    }
-
-    fun isShuffleEnabled(): Boolean = shuffleEnabled
-
-    fun setRepeatOneEnabled(enabled: Boolean) {
-        repeatOneEnabled = enabled
-    }
-
-    fun isRepeatOneEnabled(): Boolean = repeatOneEnabled
-
-    fun seekToPosition(positionMs: Int) {
-        val player = mediaPlayer ?: return
-        try {
-            val clamped = positionMs.coerceIn(0, player.duration.coerceAtLeast(0))
-            player.seekTo(clamped)
-            notifyListener()
-        } catch (_: Exception) = Unit
-    }
-
     fun playAt(index: Int) {
-        if (index !in trackUris.indices) return
+        if (index !in playlistUris.indices) return
         currentIndex = index
-        val uri = trackUris[index]
-        val title = trackTitles.getOrElse(index) { "مقطع صوتي" }
-        val artist = trackArtists.getOrElse(index) { "غير معروف" }
+        val uri = playlistUris[index]
 
         try {
-            mediaPlayer?.release()
-            mediaPlayer = MediaPlayer().apply {
+            releasePlayer()
+            val player = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .build()
+                )
                 setDataSource(applicationContext, uri)
-                prepare()
-                start()
+                setOnPreparedListener { mp ->
+                    mp.start()
+                    pushForegroundNotification()
+                    notifyListener()
+                }
                 setOnCompletionListener {
-                    if (repeatOneEnabled && currentIndex in trackUris.indices) {
-                        playAt(currentIndex)
+                    if (isRepeatOne) {
+                        seekTo(0)
+                        start()
+                        pushForegroundNotification()
+                        notifyListener()
                     } else {
                         playNext()
                     }
                 }
+                setOnErrorListener { _, _, _ ->
+                    notifyListener()
+                    true
+                }
+                prepareAsync()
             }
-            isPlayingState = true
-            showOrUpdateNotification(title, artist)
+            mediaPlayer = player
+            pushForegroundNotification()
             notifyListener()
         } catch (_: Exception) {
-            isPlayingState = false
             notifyListener()
         }
     }
@@ -142,174 +159,191 @@ class MusicPlaybackService : Service() {
     fun togglePlayPause() {
         val player = mediaPlayer
         if (player == null) {
-            if (trackUris.isNotEmpty()) {
-                playAt(if (currentIndex in trackUris.indices) currentIndex else 0)
+            if (playlistUris.isNotEmpty()) {
+                val startIdx = if (currentIndex in playlistUris.indices) currentIndex else 0
+                playAt(startIdx)
             }
             return
         }
 
         if (player.isPlaying) {
             player.pause()
-            isPlayingState = false
         } else {
             player.start()
-            isPlayingState = true
         }
-        showOrUpdateNotification()
+        pushForegroundNotification()
         notifyListener()
     }
 
     fun playNext() {
-        if (trackUris.isEmpty()) return
-        val nextIdx = if (shuffleEnabled && trackUris.size > 1) {
-            var candidate = Random.nextInt(trackUris.size)
+        if (playlistUris.isEmpty()) return
+        val nextIndex = if (isShuffle && playlistUris.size > 1) {
+            var candidate = Random.nextInt(playlistUris.size)
             if (candidate == currentIndex) {
-                candidate = (currentIndex + 1) % trackUris.size
+                candidate = (currentIndex + 1) % playlistUris.size
             }
             candidate
-        } else if (currentIndex < 0) {
-            0
         } else {
-            (currentIndex + 1) % trackUris.size
+            if (currentIndex < 0) 0 else (currentIndex + 1) % playlistUris.size
         }
-        playAt(nextIdx)
+        playAt(nextIndex)
     }
 
     fun playPrev() {
-        if (trackUris.isEmpty()) return
-        val prevIdx = if (currentIndex <= 0) trackUris.lastIndex else currentIndex - 1
-        playAt(prevIdx)
+        if (playlistUris.isEmpty()) return
+        val player = mediaPlayer
+        if (player != null && player.isPlaying && player.currentPosition > 3000) {
+            player.seekTo(0)
+            notifyListener()
+            return
+        }
+
+        val prevIndex = if (currentIndex <= 0) {
+            playlistUris.lastIndex
+        } else {
+            currentIndex - 1
+        }
+        playAt(prevIndex)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_PLAY_INDEX -> {
-                val idx = intent.getIntExtra(EXTRA_TRACK_INDEX, -1)
-                val uriStr = intent.getStringExtra(EXTRA_TRACK_URI)
-                val title = intent.getStringExtra(EXTRA_TRACK_TITLE)
-                val artist = intent.getStringExtra(EXTRA_TRACK_ARTIST)
+    fun seekToPosition(positionMs: Int) {
+        val player = mediaPlayer ?: return
+        try {
+            val safePos = positionMs.coerceIn(0, player.duration.coerceAtLeast(0))
+            player.seekTo(safePos)
+            notifyListener()
+        } catch (_: Exception) = Unit
+    }
 
-                if (idx >= 0 && uriStr != null) {
-                    val uri = Uri.parse(uriStr)
-                    if (trackUris.isEmpty()) {
-                        trackUris = listOf(uri)
-                        trackTitles = mutableListOf(title ?: "مقطع صوتي")
-                        trackArtists = listOf(artist ?: "غير معروف")
-                        playAt(0)
-                    } else if (idx in trackUris.indices) {
-                        if (!title.isNullOrBlank()) {
-                            trackTitles[idx] = title
-                        }
-                        playAt(idx)
-                    }
-                }
-            }
-            ACTION_TOGGLE_PLAY_PAUSE -> togglePlayPause()
-            ACTION_NEXT -> playNext()
-            ACTION_PREV -> playPrev()
-        }
-        return START_STICKY
+    fun isShuffleEnabled(): Boolean = isShuffle
+
+    fun setShuffleEnabled(enabled: Boolean) {
+        isShuffle = enabled
+    }
+
+    fun isRepeatOneEnabled(): Boolean = isRepeatOne
+
+    fun setRepeatOneEnabled(enabled: Boolean) {
+        isRepeatOne = enabled
     }
 
     fun notifyListener() {
-        val title = if (currentIndex in trackTitles.indices) trackTitles[currentIndex] else "لا يوجد مقطع قيد التشغيل"
-        val artist = if (currentIndex in trackArtists.indices) trackArtists[currentIndex] else "اضغط لفتح المشغل"
+        val title = playlistTitles.getOrNull(currentIndex) ?: "لا يوجد مقطع قيد التشغيل"
+        val artist = playlistArtists.getOrNull(currentIndex) ?: "غير معروف"
+        val playing = mediaPlayer?.isPlaying == true
         val pos = try {
             mediaPlayer?.currentPosition ?: 0
         } catch (_: Exception) {
             0
         }
         val dur = try {
-            mediaPlayer?.duration ?: 0
+            mediaPlayer?.duration?.coerceAtLeast(0) ?: 0
         } catch (_: Exception) {
             0
         }
-        listener?.onPlaybackStateChanged(currentIndex, title, artist, isPlayingState, pos, dur)
+        listener?.onPlaybackStateChanged(currentIndex, title, artist, playing, pos, dur)
     }
 
-    private fun showOrUpdateNotification(
-        customTitle: String? = null,
-        customArtist: String? = null
-    ) {
-        val title = customTitle
-            ?: if (currentIndex in trackTitles.indices) trackTitles[currentIndex] else "QSY Music"
-        val artist = customArtist
-            ?: if (currentIndex in trackArtists.indices) trackArtists[currentIndex] else "مشغل الصوت"
+    private fun pushForegroundNotification() {
+        val title = playlistTitles.getOrNull(currentIndex) ?: "QSY Music"
+        val artist = playlistArtists.getOrNull(currentIndex) ?: "قيد التشغيل"
+        val playing = mediaPlayer?.isPlaying == true
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val openPendingIntent = PendingIntent.getActivity(
+        val openAppPendingIntent = PendingIntent.getActivity(
             this,
             0,
             openAppIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val prevIntent = Intent(this, MusicPlaybackService::class.java).apply {
-            action = ACTION_PREV
-        }
-        val prevPendingIntent = PendingIntent.getService(
-            this,
-            3,
-            prevIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val prevPendingIntent = actionPendingIntent(ACTION_PREV, 1)
+        val togglePendingIntent = actionPendingIntent(ACTION_TOGGLE_PLAY_PAUSE, 2)
+        val nextPendingIntent = actionPendingIntent(ACTION_NEXT, 3)
 
-        val toggleIntent = Intent(this, MusicPlaybackService::class.java).apply {
-            action = ACTION_TOGGLE_PLAY_PAUSE
-        }
-        val togglePendingIntent = PendingIntent.getService(
-            this,
-            1,
-            toggleIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val nextIntent = Intent(this, MusicPlaybackService::class.java).apply {
-            action = ACTION_NEXT
-        }
-        val nextPendingIntent = PendingIntent.getService(
-            this,
-            2,
-            nextIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val playPauseLabel = if (isPlayingState) "إيقاف" else "تشغيل"
+        val toggleIcon = if (playing) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play[span_1](start_span)[span_1](end_span)
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_qsy_play)[span_2](start_span)[span_2](end_span)
             .setContentTitle(title)
             .setContentText(artist)
-            .setContentIntent(openPendingIntent)
-            .setOngoing(isPlayingState)
+            .setContentIntent(openAppPendingIntent)
+            .setOngoing(playing)
             .setOnlyAlertOnce(true)
-            .addAction(android.R.drawable.ic_media_previous, "السابق", prevPendingIntent)
-            .addAction(android.R.drawable.ic_media_play, playPauseLabel, togglePendingIntent)
-            .addAction(android.R.drawable.ic_media_next, "التالي", nextPendingIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(R.drawable.ic_qsy_prev, "السابق", prevPendingIntent)[span_3](start_span)[span_3](end_span)
+            .addAction(toggleIcon, "تشغيل/إيقاف", togglePendingIntent)
+            .addAction(R.drawable.ic_qsy_next, "التالي", nextPendingIntent)[span_4](start_span)[span_4](end_span)
             .build()
 
+        ContextCompat.startForegroundService(this, Intent(this, MusicPlaybackService::class.java))
         startForeground(NOTIFICATION_ID, notification)
+    }
+
+    private fun actionPendingIntent(actionName: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, MusicPlaybackService::class.java).apply {
+            action = actionName
+        }
+        return PendingIntent.getService(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "تشغيل الصوت في الخلفية",
+                "تشغيل الموسيقى",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "إشعار التحكم بتشغيل المقاطع الصوتية"
+                description = "التحكم في تشغيل المقاطع الصوتية"
+                setShowBadge(false)
             }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(channel)
         }
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        mediaPlayer?.release()
+    private fun stopPlaybackAndService() {
+        releasePlayer()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun releasePlayer() {
+        mediaPlayer?.run {
+            try {
+                if (isPlaying) stop()
+            } catch (_: Exception) = Unit
+            reset()
+            release()
+        }
         mediaPlayer = null
+    }
+
+    override fun onDestroy() {
+        releasePlayer()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val CHANNEL_ID = "qsy_music_playback_channel"
+        const val NOTIFICATION_ID = 1001
+
+        const val ACTION_PLAY_INDEX = "com.qsy.musicplayer.action.PLAY_INDEX"
+        const val ACTION_TOGGLE_PLAY_PAUSE = "com.qsy.musicplayer.action.TOGGLE_PLAY_PAUSE"
+        const val ACTION_NEXT = "com.qsy.musicplayer.action.NEXT"
+        const val ACTION_PREV = "com.qsy.musicplayer.action.PREV"
+        const val ACTION_STOP = "com.qsy.musicplayer.action.STOP"
+
+        const val EXTRA_TRACK_INDEX = "com.qsy.musicplayer.extra.TRACK_INDEX"
+        const val EXTRA_TRACK_URI = "com.qsy.musicplayer.extra.TRACK_URI"
+        const val EXTRA_TRACK_TITLE = "com.qsy.musicplayer.extra.TRACK_TITLE"
+        const val EXTRA_TRACK_ARTIST = "com.qsy.musicplayer.extra.TRACK_ARTIST"
     }
 }
