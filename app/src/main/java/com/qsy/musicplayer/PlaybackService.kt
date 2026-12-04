@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Service
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -15,7 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlin.random.Random
 
-class MusicPlaybackService : android.app.Service() {
+class MusicPlaybackService : Service() {
 
     interface PlaybackListener {
         fun onPlaybackStateChanged(
@@ -263,19 +264,19 @@ class MusicPlaybackService : android.app.Service() {
         val togglePendingIntent = actionPendingIntent(ACTION_TOGGLE_PLAY_PAUSE, 2)
         val nextPendingIntent = actionPendingIntent(ACTION_NEXT, 3)
 
-        val toggleIcon = if (playing) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play[span_1](start_span)[span_1](end_span)
+        val toggleIcon = if (playing) R.drawable.ic_qsy_pause else R.drawable.ic_qsy_play
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_qsy_play)[span_2](start_span)[span_2](end_span)
+            .setSmallIcon(R.drawable.ic_qsy_play)
             .setContentTitle(title)
             .setContentText(artist)
             .setContentIntent(openAppPendingIntent)
             .setOngoing(playing)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(R.drawable.ic_qsy_prev, "السابق", prevPendingIntent)[span_3](start_span)[span_3](end_span)
+            .addAction(R.drawable.ic_qsy_prev, "السابق", prevPendingIntent)
             .addAction(toggleIcon, "تشغيل/إيقاف", togglePendingIntent)
-            .addAction(R.drawable.ic_qsy_next, "التالي", nextPendingIntent)[span_4](start_span)[span_4](end_span)
+            .addAction(R.drawable.ic_qsy_next, "التالي", nextPendingIntent)
             .build()
 
         ContextCompat.startForegroundService(this, Intent(this, MusicPlaybackService::class.java))
