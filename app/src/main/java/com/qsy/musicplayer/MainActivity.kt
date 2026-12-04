@@ -22,6 +22,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ListView
 import android.widget.SeekBar
@@ -61,7 +62,7 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         val ivThumb: ImageView = view.findViewById(R.id.ivRowThumb)
         val tvTitle: TextView = view.findViewById(R.id.tvRowTitle)
         val tvSubtitle: TextView = view.findViewById(R.id.tvRowSubtitle)
-        val btnEdit: Button = view.findViewById(R.id.btnRowEdit)
+        val btnEdit: ImageButton = view.findViewById(R.id.btnRowEdit)
     }
 
     private lateinit var tvStatusInfo: TextView
@@ -70,30 +71,30 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
     private lateinit var btnTabFolders: Button
     private lateinit var btnTabFavorites: Button
     private lateinit var etSearchQuery: EditText
-    private lateinit var btnPlayAll: Button
-    private lateinit var btnShufflePlay: Button
+    private lateinit var btnPlayAll: ImageButton
+    private lateinit var btnShufflePlay: ImageButton
     private lateinit var lvMediaItems: ListView
 
     private lateinit var miniTrackInfoArea: View
     private lateinit var tvCurrentSong: TextView
     private lateinit var tvCurrentArtist: TextView
-    private lateinit var btnPrevTrack: Button
-    private lateinit var btnPlayPause: Button
-    private lateinit var btnNextTrack: Button
+    private lateinit var btnPrevTrack: ImageButton
+    private lateinit var btnPlayPause: ImageButton
+    private lateinit var btnNextTrack: ImageButton
 
     private lateinit var fullPlayerOverlay: View
-    private lateinit var btnCloseFullPlayer: Button
-    private lateinit var btnFullFavorite: Button
+    private lateinit var btnCloseFullPlayer: ImageButton
+    private lateinit var btnFullFavorite: ImageButton
     private lateinit var tvFullTitle: TextView
     private lateinit var tvFullArtist: TextView
     private lateinit var sbTrackProgress: SeekBar
     private lateinit var tvElapsedTime: TextView
     private lateinit var tvTotalTime: TextView
-    private lateinit var btnFullShuffle: Button
-    private lateinit var btnFullPrev: Button
-    private lateinit var btnFullPlayPause: Button
-    private lateinit var btnFullNext: Button
-    private lateinit var btnFullRepeat: Button
+    private lateinit var btnFullShuffle: ImageButton
+    private lateinit var btnFullPrev: ImageButton
+    private lateinit var btnFullPlayPause: ImageButton
+    private lateinit var btnFullNext: ImageButton
+    private lateinit var btnFullRepeat: ImageButton
 
     private val allTracks = mutableListOf<AudioTrack>()
     private var activeTab = LibraryTab.SONGS
@@ -364,7 +365,10 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
 
     private fun refreshFavoriteButtonIcon() {
         val track = allTracks.getOrNull(currentTrackIndex)
-        btnFullFavorite.text = if (track?.isFavorite == true) "♥" else "♡"
+        btnFullFavorite.setImageResource(
+            if (track?.isFavorite == true) android.R.drawable.btn_star_big_on
+            else android.R.drawable.btn_star_big_off
+        )
     }
 
     private fun checkAudioPermissionAndLoad() {
@@ -628,9 +632,13 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
             tvFullTitle.text = title
             tvFullArtist.text = artist
 
-            val icon = if (isPlaying) "⏸" else "▶"
-            btnPlayPause.text = icon
-            btnFullPlayPause.text = icon
+            val playIcon = if (isPlaying) {
+                android.R.drawable.ic_media_pause
+            } else {
+                android.R.drawable.ic_media_play
+            }
+            btnPlayPause.setImageResource(playIcon)
+            btnFullPlayPause.setImageResource(playIcon)
 
             val safeDur = durationMs.coerceAtLeast(0)
             val safePos = positionMs.coerceIn(0, safeDur.coerceAtLeast(0))
