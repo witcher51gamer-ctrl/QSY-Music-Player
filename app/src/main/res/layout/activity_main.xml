@@ -1,843 +1,467 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/rootContainer"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#08080B">
+    android:background="#0B0C10">
 
-    <!-- Custom Studio Wallpaper Layer -->
-    <ImageView
-        android:id="@+id/ivWallpaper"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:contentDescription="خلفية الثيم المخصصة"
-        android:scaleType="centerCrop"
-        android:visibility="gone" />
-
-    <!-- Light / Dark Shade Overlay (1% to 100%) -->
-    <View
-        android:id="@+id/vWallpaperShade"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="#08080B"
-        android:visibility="gone" />
-
-    <!-- Main Classic Library Screen -->
+    <!-- الشاشة الرئيسية للمكتبة -->
     <LinearLayout
-        android:id="@+id/rootLayout"
+        android:id="@+id/mainLibraryContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingHorizontal="10dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp">
+        android:orientation="vertical">
 
-        <!-- Top Classic Bar -->
+        <!-- شريط علوي -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="2dp">
+            android:paddingHorizontal="16dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="8dp">
 
-            <TextView
-                android:id="@+id/tvAppTitle"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:letterSpacing="0.04"
-                android:text="Q&amp;R Music"
-                android:textColor="#FFFFFF"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnWallpaperStudio"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_pill_dark"
-                android:paddingHorizontal="10dp"
-                android:text="ثيم صورة"
-                android:textColor="#F3B340"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnThemeToggle"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_pill_dark"
-                android:paddingHorizontal="10dp"
-                android:text="داكن"
-                android:textColor="#E59A24"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvCount"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_pill_dark"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="6dp"
-                android:text="0"
-                android:textColor="#E59A24"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Collapsible Wallpaper Controls (1% to 100% Shade & Blur) -->
-        <LinearLayout
-            android:id="@+id/wallpaperStudioPanel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="10dp"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnPickWallpaper"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_pill_bronze"
-                    android:text="اختيار صورة من الاستوديو"
-                    android:textColor="#08080B"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnClearWallpaper"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:paddingHorizontal="12dp"
-                    android:text="إزالة الصورة"
-                    android:textColor="#E2E2EC"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
                 <TextView
-                    android:id="@+id/tvShadeLabel"
-                    android:layout_width="110dp"
-                    android:layout_height="wrap_content"
-                    android:text="القتامة: 65%"
-                    android:textColor="#F3B340"
-                    android:textSize="11sp" />
-
-                <SeekBar
-                    android:id="@+id/seekWallpaperShade"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="100"
-                    android:min="1"
-                    android:progress="65"
-                    android:progressTint="#E59A24"
-                    android:thumbTint="#E59A24" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvBlurLabel"
-                    android:layout_width="110dp"
-                    android:layout_height="wrap_content"
-                    android:text="الضبابية: 25%"
-                    android:textColor="#F3B340"
-                    android:textSize="11sp" />
-
-                <SeekBar
-                    android:id="@+id/seekWallpaperBlur"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="100"
-                    android:min="1"
-                    android:progress="25"
-                    android:progressTint="#E59A24"
-                    android:thumbTint="#E59A24" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Classic Tabs -->
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnTabAudio"
+                    android:id="@+id/tvAppTitle"
                     android:layout_width="wrap_content"
-                    android:layout_height="35dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_pill_bronze"
-                    android:paddingHorizontal="14dp"
-                    android:text="الأغاني"
-                    android:textColor="#08080B"
-                    android:textSize="11sp"
+                    android:layout_height="wrap_content"
+                    android:text="QSY Music"
+                    android:textColor="#F8FAFC"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
 
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnTabPlaylists"
+                <TextView
+                    android:id="@+id/tvStatusInfo"
                     android:layout_width="wrap_content"
-                    android:layout_height="35dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:paddingHorizontal="14dp"
-                    android:text="قوائم التشغيل"
-                    android:textColor="#E2E2EC"
-                    android:textSize="11sp" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnTabAlbums"
-                    android:layout_width="wrap_content"
-                    android:layout_height="35dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:paddingHorizontal="14dp"
-                    android:text="الألبومات"
-                    android:textColor="#E2E2EC"
-                    android:textSize="11sp" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnTabFolders"
-                    android:layout_width="wrap_content"
-                    android:layout_height="35dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:paddingHorizontal="14dp"
-                    android:text="المجلدات"
-                    android:textColor="#E2E2EC"
-                    android:textSize="11sp" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnTabVideos"
-                    android:layout_width="wrap_content"
-                    android:layout_height="35dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:paddingHorizontal="14dp"
-                    android:text="صوت فيديو"
-                    android:textColor="#E2E2EC"
-                    android:textSize="11sp" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnTabFav"
-                    android:layout_width="wrap_content"
-                    android:layout_height="35dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:paddingHorizontal="14dp"
-                    android:text="المفضلة"
-                    android:textColor="#E2E2EC"
-                    android:textSize="11sp" />
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="جاري تحميل المقاطع..."
+                    android:textColor="#9CA3AF"
+                    android:textSize="12sp" />
             </LinearLayout>
-        </HorizontalScrollView>
 
-        <!-- Search + Sort + Shuffle All -->
+            <Button
+                android:id="@+id/btnRefreshSongs"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:backgroundTint="#1E2433"
+                android:text="تحديث"
+                android:textColor="#38BDF8"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- تبويبات التنقل (المسارات / المجلدات / المفضلة) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingBottom="8dp">
 
-            <EditText
-                android:id="@+id/etSearch"
+            <Button
+                android:id="@+id/btnTabSongs"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="4dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_card"
-                android:hint="بحث في المكتبة..."
-                android:inputType="text"
-                android:paddingHorizontal="12dp"
-                android:singleLine="true"
+                android:backgroundTint="#2563EB"
+                android:text="المسارات"
                 android:textColor="#FFFFFF"
-                android:textColorHint="#8E8E9E"
                 android:textSize="12sp" />
 
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnSort"
-                android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_pill_dark"
-                android:paddingHorizontal="11dp"
-                android:text="ترتيب"
-                android:textColor="#E2E2EC"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+            <Button
+                android:id="@+id/btnTabFolders"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#171B24"
+                android:text="المجلدات"
+                android:textColor="#CBD5E1"
+                android:textSize="12sp" />
 
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnShuffleAll"
-                android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:background="@drawable/bg_pill_dark"
-                android:paddingHorizontal="12dp"
-                android:text="خلط"
-                android:textColor="#E59A24"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+            <Button
+                android:id="@+id/btnTabFavorites"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:backgroundTint="#171B24"
+                android:text="المفضلة"
+                android:textColor="#CBD5E1"
+                android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Full-Width Open List Screen (60 FPS Smooth Scrolling) -->
+        <!-- شريط البحث السريع -->
+        <EditText
+            android:id="@+id/etSearchQuery"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginBottom="6dp"
+            android:background="#151922"
+            android:hint="بحث عن مقطع أو مجلد..."
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingHorizontal="14dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#6B7280"
+            android:textSize="13sp" />
+
+        <!-- أزرار تشغيل الكل وعشوائي -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingBottom="6dp">
+
+            <Button
+                android:id="@+id/btnPlayAll"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="8dp"
+                android:backgroundTint="#1E2433"
+                android:minWidth="0dp"
+                android:paddingHorizontal="14dp"
+                android:text="▶ تشغيل"
+                android:textColor="#F8FAFC"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnShufflePlay"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:backgroundTint="#1E2433"
+                android:minWidth="0dp"
+                android:paddingHorizontal="14dp"
+                android:text="🔀 عشوائي"
+                android:textColor="#38BDF8"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- قائمة العناصر -->
         <ListView
-            android:id="@+id/listTracks"
+            android:id="@+id/lvMediaItems"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="8dp"
             android:layout_weight="1"
             android:divider="@android:color/transparent"
             android:dividerHeight="4dp"
-            android:layerType="hardware"
-            android:overScrollMode="never"
-            android:scrollbars="none"
-            android:scrollingCache="false" />
+            android:paddingHorizontal="10dp"
+            android:paddingBottom="88dp" />
+    </LinearLayout>
 
-        <!-- Classic Bottom Player Bar -->
+    <!-- المشغل السفلي العائم -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/miniPlayerCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="10dp"
+        android:layout_marginBottom="10dp"
+        app:cardBackgroundColor="#181C26"
+        app:cardCornerRadius="20dp"
+        app:strokeColor="#2B3242"
+        app:strokeWidth="1dp">
+
         <LinearLayout
-            android:id="@+id/playerPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_card"
-            android:layerType="hardware"
-            android:orientation="vertical"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingHorizontal="12dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp">
+            android:paddingVertical="10dp">
 
-            <!-- Row 1: Cover + Title/Artist + Open Classic Deck + Fav -->
+            <ImageView
+                android:id="@+id/ivMiniArt"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="#262C3A"
+                android:contentDescription="@null"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@android:drawable/ic_media_play" />
+
             <LinearLayout
-                android:layout_width="match_parent"
+                android:id="@+id/miniTrackInfoArea"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-                <ImageView
-                    android:id="@+id/ivCover"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="10dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:contentDescription="غلاف المقطع"
-                    android:padding="2dp"
-                    android:scaleType="centerCrop" />
-
-                <LinearLayout
-                    android:id="@+id/trackInfoClickArea"
-                    android:layout_width="0dp"
+                <TextView
+                    android:id="@+id/tvCurrentSong"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/tvCurrentTrack"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="marquee"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:marqueeRepeatLimit="marquee_forever"
-                        android:scrollHorizontally="true"
-                        android:singleLine="true"
-                        android:text="اختر مقطعاً أو فيديو"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:singleLine="true"
-                        android:text="جاهز • اضغط لفتح المشغل الكلاسيكي"
-                        android:textColor="#A4A4B2"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnOpenClassicDeck"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:text="⏏"
-                    android:textColor="#E59A24"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="لا يوجد مقطع قيد التشغيل"
+                    android:textColor="#F8FAFC"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnFavCurrent"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:text="♡"
-                    android:textColor="#E59A24"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Row 2: SeekBar + Time -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
                 <TextView
-                    android:id="@+id/tvElapsed"
-                    android:layout_width="42dp"
-                    android:layout_height="wrap_content"
-                    android:text="00:00"
-                    android:textColor="#C2C2CE"
-                    android:textSize="10sp" />
-
-                <SeekBar
-                    android:id="@+id/seekBar"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:progressTint="#E59A24"
-                    android:thumbTint="#E59A24" />
-
-                <TextView
-                    android:id="@+id/tvDuration"
-                    android:layout_width="42dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:text="00:00"
-                    android:textColor="#C2C2CE"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <!-- Row 3: Classic Transport Buttons -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageButton
-                    android:id="@+id/btnShuffle"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="خلط"
-                    android:padding="9dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_shuffle" />
-
-                <ImageButton
-                    android:id="@+id/btnRewind10"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="ترجيع 10 ثواني"
-                    android:padding="8dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_rewind" />
-
-                <ImageButton
-                    android:id="@+id/btnPrev"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="السابق"
-                    android:padding="9dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_prev" />
-
-                <ImageButton
-                    android:id="@+id/btnPlayPause"
-                    android:layout_width="46dp"
-                    android:layout_height="44dp"
-                    android:layout_marginHorizontal="6dp"
-                    android:background="@drawable/bg_pill_bronze"
-                    android:contentDescription="تشغيل أو إيقاف"
-                    android:padding="11dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_play" />
-
-                <ImageButton
-                    android:id="@+id/btnNext"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="التالي"
-                    android:padding="9dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_next" />
-
-                <ImageButton
-                    android:id="@+id/btnForward10"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="تقديم 10 ثواني"
-                    android:padding="8dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_forward" />
-
-                <ImageButton
-                    android:id="@+id/btnRepeat"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@android:color/transparent"
-                    android:contentDescription="تكرار"
-                    android:padding="9dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_repeat" />
-            </LinearLayout>
-
-            <!-- Collapsible Sound Studio -->
-            <LinearLayout
-                android:id="@+id/soundStudioPanel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <LinearLayout
+                    android:id="@+id/tvCurrentArtist"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tvSpeedLabel"
-                        android:layout_width="86dp"
-                        android:layout_height="wrap_content"
-                        android:text="السرعة: 1.0x"
-                        android:textColor="#E59A24"
-                        android:textSize="11sp" />
-
-                    <SeekBar
-                        android:id="@+id/seekSpeed"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:max="15"
-                        android:progress="5"
-                        android:progressTint="#E59A24"
-                        android:thumbTint="#E59A24" />
-
-                    <androidx.appcompat.widget.AppCompatButton
-                        android:id="@+id/btnEqPreset"
-                        android:layout_width="wrap_content"
-                        android:layout_height="30dp"
-                        android:layout_marginStart="6dp"
-                        android:background="@drawable/bg_pill_dark"
-                        android:paddingHorizontal="10dp"
-                        android:text="EQ: عادي"
-                        android:textColor="#E59A24"
-                        android:textSize="10sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tvDepthLabel"
-                        android:layout_width="86dp"
-                        android:layout_height="wrap_content"
-                        android:text="العمق: 0%"
-                        android:textColor="#E59A24"
-                        android:textSize="11sp" />
-
-                    <SeekBar
-                        android:id="@+id/seekDepth"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:max="1000"
-                        android:progress="0"
-                        android:progressTint="#E59A24"
-                        android:thumbTint="#E59A24" />
-                </LinearLayout>
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="اضغط لفتح المشغل"
+                    android:textColor="#9CA3AF"
+                    android:textSize="11sp" />
             </LinearLayout>
+
+            <Button
+                android:id="@+id/btnPrevTrack"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="3dp"
+                android:backgroundTint="#232938"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="⏮"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnPlayPause"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="3dp"
+                android:backgroundTint="#2563EB"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="▶"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnNextTrack"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:backgroundTint="#232938"
+                android:minWidth="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="⏭"
+                android:textColor="#E2E8F0"
+                android:textSize="12sp" />
         </LinearLayout>
-    </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
 
-    <!-- Classic Full Cassette / Retro Deck Overlay with Animated Ambient Glow -->
-    <FrameLayout
-        android:id="@+id/classicDeckOverlay"
+    <!-- شاشة المشغل الكاملة -->
+    <LinearLayout
+        android:id="@+id/fullPlayerOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#08090E"
+        android:background="#0D0F14"
         android:clickable="true"
         android:focusable="true"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="24dp"
         android:visibility="gone">
 
-        <View
-            android:id="@+id/deckAmbientGlow"
-            android:layout_width="560dp"
-            android:layout_height="560dp"
-            android:layout_gravity="center"
-            android:alpha="0.72"
-            android:background="@drawable/bg_ambient_glow"
-            android:layerType="hardware" />
+        <!-- شريط علوي لشاشة المشغل الكامل -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCloseFullPlayer"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:backgroundTint="#1A1F2B"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="⌄"
+                android:textColor="#F8FAFC"
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="قيد التشغيل الآن"
+                android:textColor="#9CA3AF"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnFullFavorite"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:backgroundTint="#1A1F2B"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="♡"
+                android:textColor="#F43F5E"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- بطاقة الغلاف الكبيرة -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="250dp"
+            android:layout_height="250dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="28dp"
+            app:cardBackgroundColor="#1B202C"
+            app:cardCornerRadius="28dp"
+            app:strokeColor="#2C3548"
+            app:strokeWidth="1dp">
+
+            <ImageView
+                android:id="@+id/ivFullArt"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:padding="56dp"
+                android:scaleType="centerInside"
+                android:src="@android:drawable/ic_media_play" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- اسم المقطع والفنان -->
+        <TextView
+            android:id="@+id/tvFullTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="2"
+            android:text="لا يوجد مقطع قيد التشغيل"
+            android:textColor="#F8FAFC"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvFullArtist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="غير معروف"
+            android:textColor="#9CA3AF"
+            android:textSize="14sp" />
+
+        <!-- شريط التقدم والوقت -->
+        <SeekBar
+            android:id="@+id/sbTrackProgress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="26dp"
+            android:progressTint="#38BDF8"
+            android:thumbTint="#38BDF8" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="16dp">
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
 
-            <!-- Deck Top Header -->
-            <LinearLayout
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/tvElapsedTime"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnDeckBack"
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:text="⌄"
-                    android:textColor="#E59A24"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:text="Q&amp;R Classic Player"
-                    android:textColor="#F3B340"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnDeckEqToggle"
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:text="EQ"
-                    android:textColor="#E59A24"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Cassette / Cover Window Frame -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginTop="16dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_card"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="14dp">
+                android:text="00:00"
+                android:textColor="#9CA3AF"
+                android:textSize="12sp" />
 
-                <ImageView
-                    android:id="@+id/ivDeckCover"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/bg_pill_dark"
-                    android:contentDescription="غلاف الكاسيت"
-                    android:padding="4dp"
-                    android:scaleType="centerCrop" />
-            </LinearLayout>
-
-            <!-- Classic Track Info Box with Continuous Marquee -->
-            <LinearLayout
-                android:layout_width="match_parent"
+            <TextView
+                android:id="@+id/tvTotalTime"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_card"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/tvDeckTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:ellipsize="marquee"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:marqueeRepeatLimit="marquee_forever"
-                        android:scrollHorizontally="true"
-                        android:singleLine="true"
-                        android:text="اختر مقطعاً"
-                        android:textColor="#F3B340"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvDeckArtist"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:singleLine="true"
-                        android:text="ملف صوتي"
-                        android:textColor="#C2C2CE"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnDeckFav"
-                    android:layout_width="42dp"
-                    android:layout_height="42dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:text="♡"
-                    android:textColor="#E59A24"
-                    android:textSize="18sp" />
-            </LinearLayout>
-
-            <!-- Deck Timeline -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvDeckElapsed"
-                    android:layout_width="46dp"
-                    android:layout_height="wrap_content"
-                    android:text="00:00"
-                    android:textColor="#E59A24"
-                    android:textSize="11sp" />
-
-                <SeekBar
-                    android:id="@+id/seekDeckBar"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:progressTint="#E59A24"
-                    android:thumbTint="#E59A24" />
-
-                <TextView
-                    android:id="@+id/tvDeckDuration"
-                    android:layout_width="46dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:text="00:00"
-                    android:textColor="#B8B8C4"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <!-- Classic 5-Button Transport Row -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <ImageButton
-                    android:id="@+id/btnDeckShuffle"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_pill_dark"
-                    android:contentDescription="خلط"
-                    android:padding="12dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_shuffle" />
-
-                <ImageButton
-                    android:id="@+id/btnDeckPrev"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginHorizontal="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_pill_dark"
-                    android:contentDescription="السابق"
-                    android:padding="12dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_prev" />
-
-                <ImageButton
-                    android:id="@+id/btnDeckPlayPause"
-                    android:layout_width="0dp"
-                    android:layout_height="52dp"
-                    android:layout_marginHorizontal="6dp"
-                    android:layout_weight="1.2"
-                    android:background="@drawable/bg_pill_bronze"
-                    android:contentDescription="تشغيل أو إيقاف"
-                    android:padding="13dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_play" />
-
-                <ImageButton
-                    android:id="@+id/btnDeckNext"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginHorizontal="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_pill_dark"
-                    android:contentDescription="التالي"
-                    android:padding="12dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_next" />
-
-                <ImageButton
-                    android:id="@+id/btnDeckRepeat"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_pill_dark"
-                    android:contentDescription="تكرار"
-                    android:padding="12dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_qsy_repeat" />
-            </LinearLayout>
+                android:text="00:00"
+                android:textColor="#9CA3AF"
+                android:textSize="12sp" />
         </LinearLayout>
-    </FrameLayout>
+
+        <!-- أزرار التحكم الأساسية في المشغل الكامل -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnFullShuffle"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginHorizontal="6dp"
+                android:backgroundTint="#1A1F2B"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="🔀"
+                android:textColor="#CBD5E1"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnFullPrev"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginHorizontal="6dp"
+                android:backgroundTint="#1E2534"
+                android:minWidth="0dp"
+                android:paddingHorizontal="14dp"
+                android:text="⏮"
+                android:textColor="#F8FAFC"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btnFullPlayPause"
+                android:layout_width="wrap_content"
+                android:layout_height="52dp"
+                android:layout_marginHorizontal="10dp"
+                android:backgroundTint="#2563EB"
+                android:minWidth="0dp"
+                android:paddingHorizontal="22dp"
+                android:text="▶"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnFullNext"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginHorizontal="6dp"
+                android:backgroundTint="#1E2534"
+                android:minWidth="0dp"
+                android:paddingHorizontal="14dp"
+                android:text="⏭"
+                android:textColor="#F8FAFC"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btnFullRepeat"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginHorizontal="6dp"
+                android:backgroundTint="#1A1F2B"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="🔁"
+                android:textColor="#CBD5E1"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+    </LinearLayout>
 
 </FrameLayout>
