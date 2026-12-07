@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0B0C10">
@@ -169,17 +168,14 @@
     </LinearLayout>
 
     <!-- المشغل السفلي العائم -->
-    <com.google.android.material.card.MaterialCardView
+    <FrameLayout
         android:id="@+id/miniPlayerCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:layout_marginHorizontal="10dp"
         android:layout_marginBottom="10dp"
-        app:cardBackgroundColor="#181C26"
-        app:cardCornerRadius="20dp"
-        app:strokeColor="#2B3242"
-        app:strokeWidth="1dp">
+        android:background="@drawable/bg_card">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -263,7 +259,7 @@
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_qsy_next" />
         </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+    </FrameLayout>
 
     <!-- شاشة المشغل الكاملة -->
     <LinearLayout
@@ -317,15 +313,12 @@
         </LinearLayout>
 
         <!-- بطاقة الغلاف الكبيرة -->
-        <com.google.android.material.card.MaterialCardView
+        <FrameLayout
             android:layout_width="250dp"
             android:layout_height="250dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="28dp"
-            app:cardBackgroundColor="#1B202C"
-            app:cardCornerRadius="28dp"
-            app:strokeColor="#2C3548"
-            app:strokeWidth="1dp">
+            android:background="@drawable/bg_card">
 
             <ImageView
                 android:id="@+id/ivFullArt"
@@ -335,7 +328,7 @@
                 android:padding="56dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_qsy_play" />
-        </com.google.android.material.card.MaterialCardView>
+        </FrameLayout>
 
         <!-- اسم المقطع والفنان -->
         <TextView
