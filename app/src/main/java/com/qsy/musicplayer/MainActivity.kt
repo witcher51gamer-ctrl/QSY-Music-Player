@@ -127,11 +127,15 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            val binder = service as? MusicPlaybackService.LocalBinder ?: return
-            playbackService = binder.getService()
-            isBound = true
-            playbackService?.setPlaybackListener(this@MainActivity)
-            syncPlaylistToService()
+            try {
+                val binder = service as? MusicPlaybackService.LocalBinder ?: return
+                playbackService = binder.getService()
+                isBound = true
+                playbackService?.setPlaybackListener(this@MainActivity)
+                syncPlaylistToService()
+            } catch (t: Throwable) {
+                showCrashToast("ربط الخدمة", t)
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -153,6 +157,14 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         }
     }
 
+    private fun showCrashToast(stage: String, t: Throwable) {
+        val msg = "خطأ [$stage]: ${t.javaClass.simpleName}:${t.message}"
+        runOnUiThread {
+            tvStatusInfo.text = msg
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
@@ -161,8 +173,8 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
             setupListeners()
             updateTabVisuals()
             checkAudioPermissionAndLoad()
-        } catch (e: Exception) {
-            Toast.makeText(this, "خطأ عند الفتح: ${e.message}", Toast.LENGTH_LONG).show()
+        } catch (t: Throwable) {
+            showCrashToast("الفتح", t)
         }
     }
 
@@ -171,7 +183,8 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         try {
             val intent = Intent(this, MusicPlaybackService::class.java)
             bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
-        } catch (_: Exception) {
+        } catch (t: Throwable) {
+            showCrashToast("بدء الربط", t)
         }
         if (isCurrentlyPlaying) {
             startProgressLoop()
@@ -185,7 +198,7 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
             try {
                 playbackService?.setPlaybackListener(null)
                 unbindService(serviceConnection)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
             isBound = false
         }
@@ -502,83 +515,94 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                     )
                 }
             }
-        } catch (e: Exception) {
-            tvStatusInfo.text = "تعذر قراءة الصوتيات"
-            Toast.makeText(this, "خطأ في قراءة الصوتيات: ${e.message}", Toast.LENGTH_SHORT).show()
+        } catch (t: Throwable) {
+            showCrashToast("قراءة الصوتيات", t)
         }
 
-        currentTrackIndex = if (previousTrackId != null) {
-            allTracks.indexOfFirst { it.id == previousTrackId }
-        } else {
-            -1
-        }
+        try {
+            currentTrackIndex = if (previousTrackId != null) {
+                allTracks.indexOfFirst { it.id == previousTrackId }
+            } else {
+                -1
+            }
 
-        tvStatusInfo.text = "المسارات: ${allTracks.size}"
-        syncPlaylistToService()
-        refreshList()
+            tvStatusInfo.text = "المسارات: ${allTracks.size}"
+            syncPlaylistToService()
+            refreshList()
+        } catch (t: Throwable) {
+            showCrashToast("تحديث القائمة", t)
+        }
     }
 
     private fun syncPlaylistToService() {
         if (allTracks.isEmpty()) return
-        playbackService?.updatePlaylist(
-            uris = allTracks.map { it.uri },
-            titles = allTracks.map { it.title },
-            artists = allTracks.map { it.artist }
-        )
+        try {
+            playbackService?.updatePlaylist(
+                uris = allTracks.map { it.uri },
+                titles = allTracks.map { it.title },
+                artists = allTracks.map { it.artist }
+            )
+        } catch (t: Throwable) {
+            showCrashToast("مزامنة القائمة", t)
+        }
     }
 
     private fun refreshList() {
-        val query = etSearchQuery.text?.toString()?.trim()?.lowercase().orEmpty()
-        val rows = mutableListOf<RowEntry>()
+        try {
+            val query = etSearchQuery.text?.toString()?.trim()?.lowercase().orEmpty()
+            val rows = mutableListOf<RowEntry>()
 
-        if (activeTab == LibraryTab.FOLDERS && selectedFolder == null) {
-            val grouped = allTracks.groupBy { it.folderName }
-            grouped.keys.sorted().forEach { folder ->
-                val count = grouped[folder]?.size ?: 0
-                if (query.isEmpty() || folder.lowercase().contains(query)) {
-                    rows.add(
-                        RowEntry(
-                            title = folder,
-                            subtitle = "$count من المسارات",
-                            isFolder = true,
-                            folderKey = folder
+            if (activeTab == LibraryTab.FOLDERS && selectedFolder == null) {
+                val grouped = allTracks.groupBy { it.folderName }
+                grouped.keys.sorted().forEach { folder ->
+                    val count = grouped[folder]?.size ?: 0
+                    if (query.isEmpty() || folder.lowercase().contains(query)) {
+                        rows.add(
+                            RowEntry(
+                                title = folder,
+                                subtitle = "$count من المسارات",
+                                isFolder = true,
+                                folderKey = folder
+                            )
                         )
-                    )
+                    }
+                }
+            } else {
+                allTracks.forEachIndexed { index, track ->
+                    val matchesFolder = selectedFolder == null || track.folderName == selectedFolder
+                    val matchesFavorite = activeTab != LibraryTab.FAVORITES || track.isFavorite
+                    val matchesQuery = query.isEmpty() ||
+                        track.title.lowercase().contains(query) ||
+                        track.artist.lowercase().contains(query) ||
+                        track.folderName.lowercase().contains(query)
+
+                    if (matchesFolder && matchesFavorite && matchesQuery) {
+                        rows.add(
+                            RowEntry(
+                                title = track.title,
+                                subtitle = "${track.artist} •${formatDuration(track.durationMs)}",
+                                isFolder = false,
+                                trackIndex = index
+                            )
+                        )
+                    }
                 }
             }
-        } else {
-            allTracks.forEachIndexed { index, track ->
-                val matchesFolder = selectedFolder == null || track.folderName == selectedFolder
-                val matchesFavorite = activeTab != LibraryTab.FAVORITES || track.isFavorite
-                val matchesQuery = query.isEmpty() ||
-                    track.title.lowercase().contains(query) ||
-                    track.artist.lowercase().contains(query) ||
-                    track.folderName.lowercase().contains(query)
 
-                if (matchesFolder && matchesFavorite && matchesQuery) {
-                    rows.add(
-                        RowEntry(
-                            title = track.title,
-                            subtitle = "${track.artist} • ${formatDuration(track.durationMs)}",
-                            isFolder = false,
-                            trackIndex = index
-                        )
-                    )
+            lvMediaItems.adapter = buildCardAdapter(rows)
+            lvMediaItems.setOnItemClickListener { _, _, position, _ ->
+                val item = rows.getOrNull(position) ?: return@setOnItemClickListener
+                if (item.isFolder) {
+                    selectedFolder = item.folderKey
+                    activeTab = LibraryTab.SONGS
+                    updateTabVisuals()
+                    refreshList()
+                } else if (item.trackIndex >= 0) {
+                    playTrackAt(item.trackIndex)
                 }
             }
-        }
-
-        lvMediaItems.adapter = buildCardAdapter(rows)
-        lvMediaItems.setOnItemClickListener { _, _, position, _ ->
-            val item = rows.getOrNull(position) ?: return@setOnItemClickListener
-            if (item.isFolder) {
-                selectedFolder = item.folderKey
-                activeTab = LibraryTab.SONGS
-                updateTabVisuals()
-                refreshList()
-            } else if (item.trackIndex >= 0) {
-                playTrackAt(item.trackIndex)
-            }
+        } catch (t: Throwable) {
+            showCrashToast("عرض القائمة", t)
         }
     }
 
@@ -663,8 +687,8 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                     putExtra(MusicPlaybackService.EXTRA_TRACK_ARTIST, track.artist)
                 }
                 ContextCompat.startForegroundService(this, intent)
-            } catch (e: Exception) {
-                Toast.makeText(this, "تعذر تشغيل الخدمة: ${e.message}", Toast.LENGTH_SHORT).show()
+            } catch (t: Throwable) {
+                showCrashToast("تشغيل المقطع", t)
             }
         }
     }
@@ -675,7 +699,8 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                 action = actionName
             }
             ContextCompat.startForegroundService(this, intent)
-        } catch (_: Exception) {
+        } catch (t: Throwable) {
+            showCrashToast("أمر الخدمة", t)
         }
     }
 
@@ -688,36 +713,40 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         durationMs: Int
     ) {
         runOnUiThread {
-            currentTrackIndex = trackIndex
-            isCurrentlyPlaying = isPlaying
-            tvCurrentSong.text = title
-            tvCurrentArtist.text = artist
-            tvFullTitle.text = title
-            tvFullArtist.text = artist
+            try {
+                currentTrackIndex = trackIndex
+                isCurrentlyPlaying = isPlaying
+                tvCurrentSong.text = title
+                tvCurrentArtist.text = artist
+                tvFullTitle.text = title
+                tvFullArtist.text = artist
 
-            val playIcon = if (isPlaying) {
-                R.drawable.ic_qsy_pause
-            } else {
-                R.drawable.ic_qsy_play
-            }
-            btnPlayPause.setImageResource(playIcon)
-            btnFullPlayPause.setImageResource(playIcon)
+                val playIcon = if (isPlaying) {
+                    R.drawable.ic_qsy_pause
+                } else {
+                    R.drawable.ic_qsy_play
+                }
+                btnPlayPause.setImageResource(playIcon)
+                btnFullPlayPause.setImageResource(playIcon)
 
-            val safeDur = durationMs.coerceAtLeast(0)
-            val safePos = positionMs.coerceIn(0, safeDur.coerceAtLeast(0))
-            if (!isUserSeeking) {
-                sbTrackProgress.max = safeDur
-                sbTrackProgress.progress = safePos
-                tvElapsedTime.text = formatDuration(safePos.toLong())
-                tvTotalTime.text = formatDuration(safeDur.toLong())
-            }
-            refreshFavoriteButtonIcon()
-            updateControlButtonsState()
+                val safeDur = durationMs.coerceAtLeast(0)
+                val safePos = positionMs.coerceIn(0, safeDur.coerceAtLeast(0))
+                if (!isUserSeeking) {
+                    sbTrackProgress.max = safeDur
+                    sbTrackProgress.progress = safePos
+                    tvElapsedTime.text = formatDuration(safePos.toLong())
+                    tvTotalTime.text = formatDuration(safeDur.toLong())
+                }
+                refreshFavoriteButtonIcon()
+                updateControlButtonsState()
 
-            if (isPlaying) {
-                startProgressLoop()
-            } else {
-                stopProgressLoop()
+                if (isPlaying) {
+                    startProgressLoop()
+                } else {
+                    stopProgressLoop()
+                }
+            } catch (t: Throwable) {
+                showCrashToast("تحديث الحالة", t)
             }
         }
     }
@@ -731,22 +760,4 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
 
     @Deprecated("Use OnBackPressedDispatcher instead")
     override fun onBackPressed() {
-        if (fullPlayerOverlay.visibility == View.VISIBLE) {
-            fullPlayerOverlay.visibility = View.GONE
-            return
-        }
-        if (selectedFolder != null) {
-            selectedFolder = null
-            refreshList()
-            return
-        }
-        @Suppress("DEPRECATION")
-        super.onBackPressed()
-    }
-
-    companion object {
-        private const val PREFS_NAME = "qsy_music_prefs"
-        private const val KEY_FAV_PREFIX = "fav_"
-        private const val KEY_TITLE_PREFIX = "title_"
-    }
-}
+        if (fullPlayerOverlay.visibility == View.VISIBLE
