@@ -5,15 +5,17 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import kotlin.random.Random
 
 class MusicPlaybackService : Service() {
@@ -37,6 +39,13 @@ class MusicPlaybackService : Service() {
     private var listener: PlaybackListener? = null
     private var mediaPlayer: MediaPlayer? = null
 
+    private val audioManager by lazy {
+        getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var hasAudioFocus = false
+    private var pausedByLoss = false
+
     private val playlistUris = mutableListOf<Uri>()
     private val playlistTitles = mutableListOf<String>()
     private val playlistArtists = mutableListOf<String>()
@@ -44,6 +53,42 @@ class MusicPlaybackService : Service() {
     private var currentIndex = -1
     private var isShuffle = false
     private var isRepeatOne = false
+
+    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                hasAudioFocus = false
+                pausedByLoss = false
+                if (mediaPlayer?.isPlaying == true) {
+                    mediaPlayer?.pause()
+                    pushForegroundNotification()
+                    notifyListener()
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                hasAudioFocus = false
+                if (mediaPlayer?.isPlaying == true) {
+                    pausedByLoss = true
+                    mediaPlayer?.pause()
+                    pushForegroundNotification()
+                    notifyListener()
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                mediaPlayer?.setVolume(0.25f, 0.25f)
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                hasAudioFocus = true
+                mediaPlayer?.setVolume(1.0f, 1.0f)
+                if (pausedByLoss && mediaPlayer != null && mediaPlayer?.isPlaying == false) {
+                    pausedByLoss = false
+                    mediaPlayer?.start()
+                    pushForegroundNotification()
+                    notifyListener()
+                }
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -66,13 +111,20 @@ class MusicPlaybackService : Service() {
                     playAt(index)
                 } else if (!uriStr.isNullOrBlank()) {
                     val uri = Uri.parse(uriStr)
-                    playlistUris.clear()
-                    playlistTitles.clear()
-                    playlistArtists.clear()
-                    playlistUris.add(uri)
-                    playlistTitles.add(title ?: "مقطع صوتي")
-                    playlistArtists.add(artist ?: "غير معروف")
-                    playAt(0)
+                    val existingIndex = playlistUris.indexOf(uri)
+                    if (existingIndex >= 0) {
+                        if (!title.isNullOrBlank()) playlistTitles[existingIndex] = title
+                        if (!artist.isNullOrBlank()) playlistArtists[existingIndex] = artist
+                        playAt(existingIndex)
+                    } else {
+                        playlistUris.clear()
+                        playlistTitles.clear()
+                        playlistArtists.clear()
+                        playlistUris.add(uri)
+                        playlistTitles.add(title?.takeIf { it.isNotBlank() } ?: "مقطع صوتي")
+                        playlistArtists.add(artist?.takeIf { it.isNotBlank() } ?: "غير معروف")
+                        playAt(0)
+                    }
                 }
             }
             ACTION_TOGGLE_PLAY_PAUSE -> togglePlayPause()
@@ -89,6 +141,7 @@ class MusicPlaybackService : Service() {
     }
 
     fun updatePlaylist(uris: List<Uri>, titles: List<String>, artists: List<String>) {
+        val activeUri = playlistUris.getOrNull(currentIndex)
         playlistUris.clear()
         playlistTitles.clear()
         playlistArtists.clear()
@@ -97,8 +150,12 @@ class MusicPlaybackService : Service() {
         playlistTitles.addAll(titles)
         playlistArtists.addAll(artists)
 
-        if (currentIndex >= playlistUris.size) {
-            currentIndex = -1
+        currentIndex = if (activeUri != null) {
+            playlistUris.indexOf(activeUri)
+        } else if (currentIndex >= playlistUris.size) {
+            -1
+        } else {
+            currentIndex
         }
         notifyListener()
     }
@@ -115,7 +172,10 @@ class MusicPlaybackService : Service() {
 
     fun playAt(index: Int) {
         if (index !in playlistUris.indices) return
+        if (!requestAudioFocus()) return
+
         currentIndex = index
+        pausedByLoss = false
         val uri = playlistUris[index]
 
         try {
@@ -129,14 +189,18 @@ class MusicPlaybackService : Service() {
                 )
                 setDataSource(applicationContext, uri)
                 setOnPreparedListener { mp ->
-                    mp.start()
+                    if (hasAudioFocus) {
+                        mp.start()
+                    }
                     pushForegroundNotification()
                     notifyListener()
                 }
                 setOnCompletionListener {
                     if (isRepeatOne) {
                         seekTo(0)
-                        start()
+                        if (hasAudioFocus || requestAudioFocus()) {
+                            start()
+                        }
                         pushForegroundNotification()
                         notifyListener()
                     } else {
@@ -168,9 +232,13 @@ class MusicPlaybackService : Service() {
         }
 
         if (player.isPlaying) {
+            pausedByLoss = false
             player.pause()
         } else {
-            player.start()
+            if (requestAudioFocus()) {
+                pausedByLoss = false
+                player.start()
+            }
         }
         pushForegroundNotification()
         notifyListener()
@@ -247,6 +315,46 @@ class MusicPlaybackService : Service() {
         listener?.onPlaybackStateChanged(currentIndex, title, artist, playing, pos, dur)
     }
 
+    private fun requestAudioFocus(): Boolean {
+        if (hasAudioFocus) return true
+
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attributes)
+                .setAcceptsDelayedFocusGain(true)
+                .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                .build()
+            audioFocusRequest = request
+            audioManager.requestAudioFocus(request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                audioFocusChangeListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN
+            )
+        }
+
+        hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED ||
+            result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
+        return hasAudioFocus
+    }
+
+    private fun abandonAudioFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(audioFocusChangeListener)
+        }
+        hasAudioFocus = false
+        pausedByLoss = false
+    }
+
     private fun pushForegroundNotification() {
         val title = playlistTitles.getOrNull(currentIndex) ?: "QSY Music"
         val artist = playlistArtists.getOrNull(currentIndex) ?: "قيد التشغيل"
@@ -285,7 +393,6 @@ class MusicPlaybackService : Service() {
             .addAction(R.drawable.ic_qsy_next, "التالي", nextPendingIntent)
             .build()
 
-        ContextCompat.startForegroundService(this, Intent(this, MusicPlaybackService::class.java))
         startForeground(NOTIFICATION_ID, notification)
     }
 
@@ -318,7 +425,13 @@ class MusicPlaybackService : Service() {
 
     private fun stopPlaybackAndService() {
         releasePlayer()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        abandonAudioFocus()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
         stopSelf()
     }
 
@@ -337,6 +450,7 @@ class MusicPlaybackService : Service() {
 
     override fun onDestroy() {
         releasePlayer()
+        abandonAudioFocus()
         super.onDestroy()
     }
 
@@ -344,15 +458,4 @@ class MusicPlaybackService : Service() {
         const val CHANNEL_ID = "qsy_music_playback_channel"
         const val NOTIFICATION_ID = 1001
 
-        const val ACTION_PLAY_INDEX = "com.qsy.musicplayer.action.PLAY_INDEX"
-        const val ACTION_TOGGLE_PLAY_PAUSE = "com.qsy.musicplayer.action.TOGGLE_PLAY_PAUSE"
-        const val ACTION_NEXT = "com.qsy.musicplayer.action.NEXT"
-        const val ACTION_PREV = "com.qsy.musicplayer.action.PREV"
-        const val ACTION_STOP = "com.qsy.musicplayer.action.STOP"
-
-        const val EXTRA_TRACK_INDEX = "com.qsy.musicplayer.extra.TRACK_INDEX"
-        const val EXTRA_TRACK_URI = "com.qsy.musicplayer.extra.TRACK_URI"
-        const val EXTRA_TRACK_TITLE = "com.qsy.musicplayer.extra.TRACK_TITLE"
-        const val EXTRA_TRACK_ARTIST = "com.qsy.musicplayer.extra.TRACK_ARTIST"
-    }
-}
+        const val ACTION_PLAY_
