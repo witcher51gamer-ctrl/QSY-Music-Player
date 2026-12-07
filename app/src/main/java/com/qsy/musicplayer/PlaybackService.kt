@@ -458,4 +458,15 @@ class MusicPlaybackService : Service() {
         const val CHANNEL_ID = "qsy_music_playback_channel"
         const val NOTIFICATION_ID = 1001
 
-        const val ACTION_PLAY_
+        const val ACTION_PLAY_INDEX = "com.qsy.musicplayer.action.PLAY_INDEX"
+        const val ACTION_TOGGLE_PLAY_PAUSE = "com.qsy.musicplayer.action.TOGGLE_PLAY_PAUSE"
+        const val ACTION_NEXT = "com.qsy.musicplayer.action.NEXT"
+        const val ACTION_PREV = "com.qsy.musicplayer.action.PREV"
+        const val ACTION_STOP = "com.qsy.musicplayer.action.STOP"
+
+        const val EXTRA_TRACK_INDEX = "com.qsy.musicplayer.extra.TRACK_INDEX"
+        const val EXTRA_TRACK_URI = "com.qsy.musicplayer.extra.TRACK_URI"
+        const val EXTRA_TRACK_TITLE = "com.qsy.musicplayer.extra.TRACK_TITLE"
+        const val EXTRA_TRACK_ARTIST = "com.qsy.musicplayer.extra.TRACK_ARTIST"
+    }
+}
