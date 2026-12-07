@@ -142,25 +142,28 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         }
     }
 
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { _ ->
-        if (hasAudioPermission()) {
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
             loadDeviceAudioTracks()
         } else {
-            tvStatusInfo.text = "يرجى منح صلاحية الوصول للصوتيات لعرض المقاطع"
+            tvStatusInfo.text = "يرجى منح صلاحية الوصول للصوتيات"
             Toast.makeText(this, "تم رفض صلاحية الصوتيات", Toast.LENGTH_SHORT).show()
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-
-        bindViews()
-        setupListeners()
-        updateTabVisuals()
-        requestNeededPermissionsOnce()
+        try {
+            setContentView(R.layout.activity_main)
+            bindViews()
+            setupListeners()
+            updateTabVisuals()
+            checkAudioPermissionAndLoad()
+        } catch (e: Exception) {
+            Toast.makeText(this, "خطأ عند الفتح: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onStart() {
@@ -169,7 +172,6 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
             val intent = Intent(this, MusicPlaybackService::class.java)
             bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
         } catch (_: Exception) {
-            // تجاهل خطأ الربط المؤقت
         }
         if (isCurrentlyPlaying) {
             startProgressLoop()
@@ -184,7 +186,6 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                 playbackService?.setPlaybackListener(null)
                 unbindService(serviceConnection)
             } catch (_: Exception) {
-                // تجاهل خطأ فك الربط
             }
             isBound = false
         }
@@ -202,41 +203,21 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         progressHandler.removeCallbacks(progressRunnable)
     }
 
-    private fun requiredAudioPermissions(): Array<String> {
+    private fun getAudioPermissionName(): String {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            arrayOf(Manifest.permission.READ_MEDIA_AUDIO)
+            Manifest.permission.READ_MEDIA_AUDIO
         } else {
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            Manifest.permission.READ_EXTERNAL_STORAGE
         }
     }
 
-    private fun hasAudioPermission(): Boolean {
-        return requiredAudioPermissions().any { perm ->
-            ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
-        }
-    }
-
-    private fun requestNeededPermissionsOnce() {
-        if (hasAudioPermission()) {
+    private fun checkAudioPermissionAndLoad() {
+        val perm = getAudioPermissionName()
+        val granted = ContextCompat.checkSelfPermission(this, perm) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
             loadDeviceAudioTracks()
-        }
-
-        val missingPermissions = mutableListOf<String>()
-        if (!hasAudioPermission()) {
-            missingPermissions.addAll(requiredAudioPermissions())
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val notifGranted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!notifGranted) {
-                missingPermissions.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-
-        if (missingPermissions.isNotEmpty()) {
-            permissionLauncher.launch(missingPermissions.toTypedArray())
+        } else {
+            audioPermissionLauncher.launch(perm)
         }
     }
 
@@ -275,7 +256,7 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
 
     private fun setupListeners() {
         btnRefreshSongs.setOnClickListener {
-            requestNeededPermissionsOnce()
+            checkAudioPermissionAndLoad()
         }
 
         btnTabSongs.setOnClickListener {
@@ -521,8 +502,9 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                     )
                 }
             }
-        } catch (_: Exception) {
-            tvStatusInfo.text = "تعذر قراءة الملفات الصوتية"
+        } catch (e: Exception) {
+            tvStatusInfo.text = "تعذر قراءة الصوتيات"
+            Toast.makeText(this, "خطأ في قراءة الصوتيات: ${e.message}", Toast.LENGTH_SHORT).show()
         }
 
         currentTrackIndex = if (previousTrackId != null) {
@@ -681,8 +663,8 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                     putExtra(MusicPlaybackService.EXTRA_TRACK_ARTIST, track.artist)
                 }
                 ContextCompat.startForegroundService(this, intent)
-            } catch (_: Exception) {
-                Toast.makeText(this, "تعذر تشغيل خدمة الصوت", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "تعذر تشغيل الخدمة: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -694,7 +676,6 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
             }
             ContextCompat.startForegroundService(this, intent)
         } catch (_: Exception) {
-            // تجاهل خطأ بدء الخدمة
         }
     }
 
