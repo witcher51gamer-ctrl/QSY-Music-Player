@@ -96,11 +96,17 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
     private lateinit var btnFullNext: ImageButton
     private lateinit var btnFullRepeat: ImageButton
 
+    private val prefs by lazy {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     private val allTracks = mutableListOf<AudioTrack>()
     private var activeTab = LibraryTab.SONGS
     private var selectedFolder: String? = null
     private var currentTrackIndex = -1
+    private var isCurrentlyPlaying = false
     private var isUserSeeking = false
+    private var isProgressLoopRunning = false
 
     private var playbackService: MusicPlaybackService? = null
     private var isBound = false
@@ -108,7 +114,11 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
     private val progressHandler = Handler(Looper.getMainLooper())
     private val progressRunnable = object : Runnable {
         override fun run() {
-            if (isBound && playbackService != null && !isUserSeeking) {
+            if (!isBound || playbackService == null || !isCurrentlyPlaying) {
+                isProgressLoopRunning = false
+                return
+            }
+            if (!isUserSeeking) {
                 playbackService?.notifyListener()
             }
             progressHandler.postDelayed(this, 600L)
@@ -125,6 +135,7 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            stopProgressLoop()
             playbackService?.setPlaybackListener(null)
             playbackService = null
             isBound = false
@@ -158,17 +169,31 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         super.onStart()
         val intent = Intent(this, MusicPlaybackService::class.java)
         bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
-        progressHandler.post(progressRunnable)
+        if (isCurrentlyPlaying) {
+            startProgressLoop()
+        }
     }
 
     override fun onStop() {
         super.onStop()
-        progressHandler.removeCallbacks(progressRunnable)
+        stopProgressLoop()
         if (isBound) {
             playbackService?.setPlaybackListener(null)
             unbindService(serviceConnection)
             isBound = false
         }
+    }
+
+    private fun startProgressLoop() {
+        if (isProgressLoopRunning || !isCurrentlyPlaying || !isBound) return
+        isProgressLoopRunning = true
+        progressHandler.removeCallbacks(progressRunnable)
+        progressHandler.postDelayed(progressRunnable, 600L)
+    }
+
+    private fun stopProgressLoop() {
+        isProgressLoopRunning = false
+        progressHandler.removeCallbacks(progressRunnable)
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -276,8 +301,13 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         }
 
         btnFullFavorite.setOnClickListener {
-            val track = allTracks.getOrNull(currentTrackIndex) ?: return@setOnClickListener
+            val track = allTracks.getOrNull(currentTrackIndex)
+            if (track == null) {
+                Toast.makeText(this, "لا يوجد مقطع قيد التشغيل", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             track.isFavorite = !track.isFavorite
+            saveFavoriteState(track.id, track.isFavorite)
             refreshFavoriteButtonIcon()
             Toast.makeText(
                 this,
@@ -350,6 +380,23 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         btnFullPrev.setOnClickListener(prevAction)
     }
 
+    private fun saveFavoriteState(trackId: Long, isFavorite: Boolean) {
+        prefs.edit().putBoolean("$KEY_FAV_PREFIX$trackId", isFavorite).apply()
+    }
+
+    private fun isFavoriteSaved(trackId: Long): Boolean {
+        return prefs.getBoolean("$KEY_FAV_PREFIX$trackId", false)
+    }
+
+    private fun saveCustomTitle(trackId: Long, customTitle: String) {
+        prefs.edit().putString("$KEY_TITLE_PREFIX$trackId", customTitle).apply()
+    }
+
+    private fun getSavedTitleOrDefault(trackId: Long, defaultTitle: String): String {
+        val saved = prefs.getString("$KEY_TITLE_PREFIX$trackId", null)?.trim()
+        return if (!saved.isNullOrEmpty()) saved else defaultTitle
+    }
+
     private fun updateTabVisuals() {
         btnTabSongs.setBackgroundResource(if (activeTab == LibraryTab.SONGS) R.drawable.bg_pill_bronze else R.drawable.bg_pill_dark)
         btnTabFolders.setBackgroundResource(if (activeTab == LibraryTab.FOLDERS) R.drawable.bg_pill_bronze else R.drawable.bg_pill_dark)
@@ -390,6 +437,7 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
     }
 
     private fun loadDeviceAudioTracks() {
+        val previousTrackId = allTracks.getOrNull(currentTrackIndex)?.id
         allTracks.clear()
         try {
             val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -431,7 +479,8 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val rawTitle = cursor.getString(titleCol)?.trim().orEmpty()
-                    val title = if (rawTitle.isNotEmpty()) rawTitle else "مقطع صوتي #$id"
+                    val baseTitle = if (rawTitle.isNotEmpty()) rawTitle else "مقطع صوتي #$id"
+                    val title = getSavedTitleOrDefault(id, baseTitle)
                     val artist = cursor.getString(artistCol)?.trim().takeUnless {
                         it.isNullOrEmpty() || it == "<unknown>"
                     } ?: "غير معروف"
@@ -452,13 +501,20 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                             title = title,
                             artist = artist,
                             folderName = folderName,
-                            durationMs = duration
+                            durationMs = duration,
+                            isFavorite = isFavoriteSaved(id)
                         )
                     )
                 }
             }
         } catch (_: Exception) {
             tvStatusInfo.text = "تعذر قراءة الملفات الصوتية"
+        }
+
+        currentTrackIndex = if (previousTrackId != null) {
+            allTracks.indexOfFirst { it.id == previousTrackId }
+        } else {
+            -1
         }
 
         tvStatusInfo.text = "المسارات: ${allTracks.size}"
@@ -578,6 +634,7 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
                 val newTitle = input.text?.toString()?.trim().orEmpty()
                 if (newTitle.isNotEmpty()) {
                     track.title = newTitle
+                    saveCustomTitle(track.id, newTitle)
                     playbackService?.updateTrackTitle(trackIndex, newTitle)
                     if (currentTrackIndex == trackIndex) {
                         tvCurrentSong.text = newTitle
@@ -627,6 +684,7 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
     ) {
         runOnUiThread {
             currentTrackIndex = trackIndex
+            isCurrentlyPlaying = isPlaying
             tvCurrentSong.text = title
             tvCurrentArtist.text = artist
             tvFullTitle.text = title
@@ -650,6 +708,12 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
             }
             refreshFavoriteButtonIcon()
             updateControlButtonsState()
+
+            if (isPlaying) {
+                startProgressLoop()
+            } else {
+                stopProgressLoop()
+            }
         }
     }
 
@@ -673,5 +737,11 @@ class MainActivity : AppCompatActivity(), MusicPlaybackService.PlaybackListener 
         }
         @Suppress("DEPRECATION")
         super.onBackPressed()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "qsy_music_prefs"
+        private const val KEY_FAV_PREFIX = "fav_"
+        private const val KEY_TITLE_PREFIX = "title_"
     }
 }
