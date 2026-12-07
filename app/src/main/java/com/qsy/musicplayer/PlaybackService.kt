@@ -98,6 +98,9 @@ class MusicPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // ضمان تفعيل إشعار الخدمة الأمامية فوراً عند استدعائها كـ Foreground Service
+        pushForegroundNotification()
+
         when (intent?.action) {
             ACTION_PLAY_INDEX -> {
                 val index = intent.getIntExtra(EXTRA_TRACK_INDEX, -1)
@@ -110,20 +113,24 @@ class MusicPlaybackService : Service() {
                     if (!artist.isNullOrBlank()) playlistArtists[index] = artist
                     playAt(index)
                 } else if (!uriStr.isNullOrBlank()) {
-                    val uri = Uri.parse(uriStr)
-                    val existingIndex = playlistUris.indexOf(uri)
-                    if (existingIndex >= 0) {
-                        if (!title.isNullOrBlank()) playlistTitles[existingIndex] = title
-                        if (!artist.isNullOrBlank()) playlistArtists[existingIndex] = artist
-                        playAt(existingIndex)
-                    } else {
-                        playlistUris.clear()
-                        playlistTitles.clear()
-                        playlistArtists.clear()
-                        playlistUris.add(uri)
-                        playlistTitles.add(title?.takeIf { it.isNotBlank() } ?: "مقطع صوتي")
-                        playlistArtists.add(artist?.takeIf { it.isNotBlank() } ?: "غير معروف")
-                        playAt(0)
+                    try {
+                        val uri = Uri.parse(uriStr)
+                        val existingIndex = playlistUris.indexOf(uri)
+                        if (existingIndex >= 0) {
+                            if (!title.isNullOrBlank()) playlistTitles[existingIndex] = title
+                            if (!artist.isNullOrBlank()) playlistArtists[existingIndex] = artist
+                            playAt(existingIndex)
+                        } else {
+                            playlistUris.clear()
+                            playlistTitles.clear()
+                            playlistArtists.clear()
+                            playlistUris.add(uri)
+                            playlistTitles.add(title?.takeIf { it.isNotBlank() } ?: "مقطع صوتي")
+                            playlistArtists.add(artist?.takeIf { it.isNotBlank() } ?: "غير معروف")
+                            playAt(0)
+                        }
+                    } catch (_: Exception) {
+                        notifyListener()
                     }
                 }
             }
@@ -172,7 +179,12 @@ class MusicPlaybackService : Service() {
 
     fun playAt(index: Int) {
         if (index !in playlistUris.indices) return
-        if (!requestAudioFocus()) return
+        pushForegroundNotification()
+
+        if (!requestAudioFocus()) {
+            notifyListener()
+            return
+        }
 
         currentIndex = index
         pausedByLoss = false
@@ -189,17 +201,25 @@ class MusicPlaybackService : Service() {
                 )
                 setDataSource(applicationContext, uri)
                 setOnPreparedListener { mp ->
-                    if (hasAudioFocus) {
-                        mp.start()
+                    try {
+                        if (hasAudioFocus) {
+                            mp.start()
+                        }
+                    } catch (_: Exception) {
+                        // تجاهل خطأ بدء التشغيل
                     }
                     pushForegroundNotification()
                     notifyListener()
                 }
                 setOnCompletionListener {
                     if (isRepeatOne) {
-                        seekTo(0)
-                        if (hasAudioFocus || requestAudioFocus()) {
-                            start()
+                        try {
+                            seekTo(0)
+                            if (hasAudioFocus || requestAudioFocus()) {
+                                start()
+                            }
+                        } catch (_: Exception) {
+                            // تجاهل خطأ التكرار
                         }
                         pushForegroundNotification()
                         notifyListener()
@@ -208,6 +228,7 @@ class MusicPlaybackService : Service() {
                     }
                 }
                 setOnErrorListener { _, _, _ ->
+                    pushForegroundNotification()
                     notifyListener()
                     true
                 }
@@ -217,6 +238,7 @@ class MusicPlaybackService : Service() {
             pushForegroundNotification()
             notifyListener()
         } catch (_: Exception) {
+            pushForegroundNotification()
             notifyListener()
         }
     }
@@ -227,18 +249,24 @@ class MusicPlaybackService : Service() {
             if (playlistUris.isNotEmpty()) {
                 val startIdx = if (currentIndex in playlistUris.indices) currentIndex else 0
                 playAt(startIdx)
+            } else {
+                pushForegroundNotification()
             }
             return
         }
 
-        if (player.isPlaying) {
-            pausedByLoss = false
-            player.pause()
-        } else {
-            if (requestAudioFocus()) {
+        try {
+            if (player.isPlaying) {
                 pausedByLoss = false
-                player.start()
+                player.pause()
+            } else {
+                if (requestAudioFocus()) {
+                    pausedByLoss = false
+                    player.start()
+                }
             }
+        } catch (_: Exception) {
+            // تجاهل خطأ تبديل الحالة
         }
         pushForegroundNotification()
         notifyListener()
@@ -261,10 +289,14 @@ class MusicPlaybackService : Service() {
     fun playPrev() {
         if (playlistUris.isEmpty()) return
         val player = mediaPlayer
-        if (player != null && player.isPlaying && player.currentPosition > 3000) {
-            player.seekTo(0)
-            notifyListener()
-            return
+        try {
+            if (player != null && player.isPlaying && player.currentPosition > 3000) {
+                player.seekTo(0)
+                notifyListener()
+                return
+            }
+        } catch (_: Exception) {
+            // تجاهل خطأ القراءة الحالية
         }
 
         val prevIndex = if (currentIndex <= 0) {
@@ -301,7 +333,11 @@ class MusicPlaybackService : Service() {
     fun notifyListener() {
         val title = playlistTitles.getOrNull(currentIndex) ?: "لا يوجد مقطع قيد التشغيل"
         val artist = playlistArtists.getOrNull(currentIndex) ?: "غير معروف"
-        val playing = mediaPlayer?.isPlaying == true
+        val playing = try {
+            mediaPlayer?.isPlaying == true
+        } catch (_: Exception) {
+            false
+        }
         val pos = try {
             mediaPlayer?.currentPosition ?: 0
         } catch (_: Exception) {
@@ -356,44 +392,52 @@ class MusicPlaybackService : Service() {
     }
 
     private fun pushForegroundNotification() {
-        val title = playlistTitles.getOrNull(currentIndex) ?: "QSY Music"
-        val artist = playlistArtists.getOrNull(currentIndex) ?: "قيد التشغيل"
-        val playing = mediaPlayer?.isPlaying == true
+        try {
+            val title = playlistTitles.getOrNull(currentIndex) ?: "QSY Music"
+            val artist = playlistArtists.getOrNull(currentIndex) ?: "قيد التشغيل"
+            val playing = try {
+                mediaPlayer?.isPlaying == true
+            } catch (_: Exception) {
+                false
+            }
 
-        val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            val openAppIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val openAppPendingIntent = PendingIntent.getActivity(
+                this,
+                0,
+                openAppIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+
+            val prevPendingIntent = actionPendingIntent(ACTION_PREV, 1)
+            val togglePendingIntent = actionPendingIntent(ACTION_TOGGLE_PLAY_PAUSE, 2)
+            val nextPendingIntent = actionPendingIntent(ACTION_NEXT, 3)
+
+            val toggleIcon = if (playing) {
+                R.drawable.ic_qsy_pause
+            } else {
+                R.drawable.ic_qsy_play
+            }
+
+            val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_qsy_play)
+                .setContentTitle(title)
+                .setContentText(artist)
+                .setContentIntent(openAppPendingIntent)
+                .setOngoing(playing)
+                .setOnlyAlertOnce(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .addAction(R.drawable.ic_qsy_prev, "السابق", prevPendingIntent)
+                .addAction(toggleIcon, "تشغيل/إيقاف", togglePendingIntent)
+                .addAction(R.drawable.ic_qsy_next, "التالي", nextPendingIntent)
+                .build()
+
+            startForeground(NOTIFICATION_ID, notification)
+        } catch (_: Exception) {
+            // تجاهل خطأ إشعار الخدمة الأمامية
         }
-        val openAppPendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            openAppIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        val prevPendingIntent = actionPendingIntent(ACTION_PREV, 1)
-        val togglePendingIntent = actionPendingIntent(ACTION_TOGGLE_PLAY_PAUSE, 2)
-        val nextPendingIntent = actionPendingIntent(ACTION_NEXT, 3)
-
-        val toggleIcon = if (playing) {
-            R.drawable.ic_qsy_pause
-        } else {
-            R.drawable.ic_qsy_play
-        }
-
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_qsy_play)
-            .setContentTitle(title)
-            .setContentText(artist)
-            .setContentIntent(openAppPendingIntent)
-            .setOngoing(playing)
-            .setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(R.drawable.ic_qsy_prev, "السابق", prevPendingIntent)
-            .addAction(toggleIcon, "تشغيل/إيقاف", togglePendingIntent)
-            .addAction(R.drawable.ic_qsy_next, "التالي", nextPendingIntent)
-            .build()
-
-        startForeground(NOTIFICATION_ID, notification)
     }
 
     private fun actionPendingIntent(actionName: String, requestCode: Int): PendingIntent {
@@ -412,61 +456,4 @@ class MusicPlaybackService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "تشغيل الموسيقى",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "التحكم في تشغيل المقاطع الصوتية"
-                setShowBadge(false)
-            }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(channel)
-        }
-    }
-
-    private fun stopPlaybackAndService() {
-        releasePlayer()
-        abandonAudioFocus()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
-        stopSelf()
-    }
-
-    private fun releasePlayer() {
-        mediaPlayer?.run {
-            try {
-                if (isPlaying) stop()
-            } catch (_: Exception) {
-                // تجاهل خطأ الإيقاف
-            }
-            reset()
-            release()
-        }
-        mediaPlayer = null
-    }
-
-    override fun onDestroy() {
-        releasePlayer()
-        abandonAudioFocus()
-        super.onDestroy()
-    }
-
-    companion object {
-        const val CHANNEL_ID = "qsy_music_playback_channel"
-        const val NOTIFICATION_ID = 1001
-
-        const val ACTION_PLAY_INDEX = "com.qsy.musicplayer.action.PLAY_INDEX"
-        const val ACTION_TOGGLE_PLAY_PAUSE = "com.qsy.musicplayer.action.TOGGLE_PLAY_PAUSE"
-        const val ACTION_NEXT = "com.qsy.musicplayer.action.NEXT"
-        const val ACTION_PREV = "com.qsy.musicplayer.action.PREV"
-        const val ACTION_STOP = "com.qsy.musicplayer.action.STOP"
-
-        const val EXTRA_TRACK_INDEX = "com.qsy.musicplayer.extra.TRACK_INDEX"
-        const val EXTRA_TRACK_URI = "com.qsy.musicplayer.extra.TRACK_URI"
-        const val EXTRA_TRACK_TITLE = "com.qsy.musicplayer.extra.TRACK_TITLE"
-        const val EXTRA_TRACK_ARTIST = "com.qsy.musicplayer.extra.TRACK_ARTIST"
-    }
-}
+                "
